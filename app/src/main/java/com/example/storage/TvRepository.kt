@@ -33,8 +33,13 @@ class TvRepository(
         )
         val entity = SavedTvEntity.fromTvDevice(updated)
         val token = entity.pairingToken
+        val activeCipher = cipher
         dao.upsertTv(
-            if (cipher != null && !token.isNullOrEmpty()) entity.copy(pairingToken = cipher.encrypt(token)) else entity
+            if (activeCipher != null && !token.isNullOrEmpty()) {
+                entity.copy(pairingToken = activeCipher.encrypt(token))
+            } else {
+                entity
+            }
         )
     }
 
@@ -51,9 +56,10 @@ class TvRepository(
     private fun decode(entity: SavedTvEntity): TvDevice {
         val device = entity.toTvDevice()
         val token = device.pairingToken
-        if (cipher == null || token.isNullOrEmpty()) return device
+        val activeCipher = cipher
+        if (activeCipher == null || token.isNullOrEmpty()) return device
         // Если ключ шифрования недоступен (например, после сброса), токен считается потерянным — ТВ сопрягается заново.
-        val plain = runCatching { cipher.decrypt(token) }.getOrNull()
+        val plain = runCatching { activeCipher.decrypt(token) }.getOrNull()
         return device.copy(pairingToken = plain)
     }
 }
