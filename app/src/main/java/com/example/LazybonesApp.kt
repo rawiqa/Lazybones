@@ -1,0 +1,72 @@
+package com.example
+
+import android.app.Application
+import com.example.connection.TvConnectionManager
+import com.example.discovery.DeviceDiscoveryManager
+import com.example.discovery.NsdDiscoveryClient
+import com.example.discovery.SsdpScanner
+import com.example.discovery.WifiNetworkMonitor
+import com.example.feedback.FeedbackManager
+import com.example.protocols.AndroidTvKeyStore
+import com.example.protocols.TvAdapterFactory
+import com.example.sensors.VoiceInputHelper
+import com.example.storage.LazybonesDatabase
+import com.example.storage.SettingsDataStore
+import com.example.storage.TvRepository
+import okhttp3.OkHttpClient
+import java.util.concurrent.TimeUnit
+
+class LazybonesApp : Application() {
+
+    lateinit var httpClient: OkHttpClient
+        private set
+    lateinit var settingsDataStore: SettingsDataStore
+        private set
+    lateinit var tvRepository: TvRepository
+        private set
+    lateinit var wifiMonitor: WifiNetworkMonitor
+        private set
+    lateinit var discoveryManager: DeviceDiscoveryManager
+        private set
+    lateinit var connectionManager: TvConnectionManager
+        private set
+    lateinit var feedbackManager: FeedbackManager
+        private set
+    lateinit var voiceInputHelper: VoiceInputHelper
+        private set
+
+    override fun onCreate() {
+        super.onCreate()
+        httpClient = OkHttpClient.Builder()
+            .connectTimeout(5, TimeUnit.SECONDS)
+            .readTimeout(5, TimeUnit.SECONDS)
+            .build()
+
+        settingsDataStore = SettingsDataStore(this)
+        val database = LazybonesDatabase.getInstance(this)
+        tvRepository = TvRepository(database.savedTvDao())
+
+        wifiMonitor = WifiNetworkMonitor(this).apply { start() }
+        val ssdpScanner = SsdpScanner(this, httpClient)
+        val nsdClient = NsdDiscoveryClient(this)
+        discoveryManager = DeviceDiscoveryManager(nsdClient, ssdpScanner, wifiMonitor)
+
+        val keyStore = AndroidTvKeyStore(this)
+        val adapterFactory = TvAdapterFactory(this, httpClient, keyStore)
+        connectionManager = TvConnectionManager(
+            adapterFactory = adapterFactory,
+            tvRepository = tvRepository,
+            settingsDataStore = settingsDataStore,
+            wifiMonitor = wifiMonitor
+        )
+
+        feedbackManager = FeedbackManager(this)
+        voiceInputHelper = VoiceInputHelper(this)
+    }
+
+    override fun onTerminate() {
+        wifiMonitor.stop()
+        voiceInputHelper.stopListening()
+        super.onTerminate()
+    }
+}

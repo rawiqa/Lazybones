@@ -1,0 +1,20 @@
+<resources>
+    <string name="app_name">Lazybones</string>
+    <string name="app_subtitle">Smart TV Remote</string>
+    <string name="status_connected">Подключено</string>
+    <string name="status_connecting">Подключение…</string>
+    <string name="status_pairing">Ожидание сопряжения</string>
+    <string name="status_reconnecting">Переподключение…</string>
+    <string name="status_disconnected">Не подключено</string>
+    <string name="status_no_wifi">Нет Wi-Fi</string>
+    <string name="action_connect_tv">Подключить ТВ</string>
+    <string name="action_scan_network">Сканировать сеть</string>
+    <string name="action_manual_ip">Ввести IP вручную</string>
+    <string name="mode_classic">Пульт</string>
+    <string name="mode_touchpad">Тачпад</string>
+    <string name="nav_home">Главная</string>
+    <string name="nav_settings">Настройки</string>
+    <string name="text_input_title">Ввод текста на ТВ</string>
+    <string name="text_input_hint">Введите текст (RU / EN)…</string>
+    <string name="voice_permission_rationale">Для голосового поиска через микрофон смартфона требуется разрешение на запись звука.</string>
+</resources>

@@ -1,0 +1,47 @@
+name: Отчёт о совместимости ТВ
+description: Работает ли Lazybones на вашем телевизоре? Расскажите, что проверили.
+title: "[Совместимость]: "
+labels: ["compatibility"]
+body:
+  - type: input
+    id: tv
+    attributes:
+      label: Модель телевизора и платформа
+      placeholder: Samsung QN90B, Tizen 7.0
+    validations:
+      required: true
+  - type: input
+    id: firmware
+    attributes:
+      label: Версия прошивки ТВ (если известна)
+  - type: input
+    id: phone
+    attributes:
+      label: Телефон и версия Android
+    validations:
+      required: true
+  - type: input
+    id: app
+    attributes:
+      label: Версия Lazybones
+      placeholder: "1.1.0"
+    validations:
+      required: true
+  - type: checkboxes
+    id: works
+    attributes:
+      label: Что работает
+      options:
+        - label: Автопоиск ТВ в сети
+        - label: Ручное подключение по IP
+        - label: Сопряжение
+        - label: Классический пульт (D-Pad, громкость, каналы)
+        - label: Тачпад — курсор
+        - label: Тачпад — навигация фокусом
+        - label: Ввод текста
+        - label: Голосовой ввод
+  - type: textarea
+    id: notes
+    attributes:
+      label: Комментарии
+      description: Что не работает или работает странно. Не указывайте PIN-коды, токены и публичные IP.

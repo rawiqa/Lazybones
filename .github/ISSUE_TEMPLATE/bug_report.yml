@@ -1,0 +1,44 @@
+name: Сообщить об ошибке
+description: Помогите разобраться с проблемой в Lazybones.
+title: "[Ошибка]: "
+labels: ["bug"]
+body:
+  - type: input
+    id: tv
+    attributes:
+      label: Модель телевизора
+      placeholder: Xiaomi A50 Pro
+    validations:
+      required: true
+  - type: input
+    id: phone
+    attributes:
+      label: Модель телефона и версия Android
+    validations:
+      required: true
+  - type: dropdown
+    id: mode
+    attributes:
+      label: Режим управления
+      options:
+        - Классический пульт
+        - Тачпад
+  - type: textarea
+    id: steps
+    attributes:
+      label: Шаги для воспроизведения
+    validations:
+      required: true
+  - type: textarea
+    id: expected
+    attributes:
+      label: Ожидаемое и фактическое поведение
+    validations:
+      required: true
+  - type: checkboxes
+    id: privacy
+    attributes:
+      label: Проверка конфиденциальности
+      options:
+        - label: Я удалил из отчёта PIN-коды, пароли, токены и публичные IP-адреса.
+          required: true
