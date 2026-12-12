@@ -1,6 +1,7 @@
 package com.example.protocols
 
 import android.os.Build
+import com.example.security.CertificatePinStore
 import android.view.KeyEvent
 import com.example.core.model.RemoteCommand
 import com.example.core.model.TvCapabilities
@@ -30,7 +31,8 @@ import kotlin.math.abs
  * - Port 6466: mTLS Remote Control (RemoteConfigure, RemotePing, RemoteKeyInject, RemoteImeBatchEdit)
  */
 class AndroidTvRemoteAdapter(
-    private val keyStore: AndroidTvKeyStore
+    private val keyStore: AndroidTvKeyStore,
+    private val pinStore: CertificatePinStore = CertificatePinStore()
 ) : TvProtocolAdapter {
 
     companion object {
@@ -117,7 +119,7 @@ class AndroidTvRemoteAdapter(
     private suspend fun openRemoteChannel(device: TvDevice) {
         val port = if (device.port in 1..65535 && device.port != PAIRING_PORT) device.port else REMOTE_PORT
         var capturedServerCert: X509Certificate? = null
-        val sslContext = keyStore.createSslContext { capturedServerCert = it }
+        val sslContext = keyStore.createSslContext("${device.ipAddress}:$port", pinStore) { capturedServerCert = it }
 
         val socket = sslContext.socketFactory.createSocket() as SSLSocket
         socket.soTimeout = 15_000
@@ -237,7 +239,7 @@ class AndroidTvRemoteAdapter(
         try {
             closePairingSocket()
             var serverCert: X509Certificate? = null
-            val sslContext = keyStore.createSslContext { serverCert = it }
+            val sslContext = keyStore.createSslContext("${device.ipAddress}:$PAIRING_PORT", pinStore) { serverCert = it }
 
             val socket = sslContext.socketFactory.createSocket() as SSLSocket
             socket.soTimeout = 10_000
@@ -463,7 +465,7 @@ class AndroidTvRemoteAdapter(
         return out
     }
 
-    private fun mapCommandToKeyCode(cmd: RemoteCommand): Int? = when (cmd) {
+    internal fun mapCommandToKeyCode(cmd: RemoteCommand): Int? = when (cmd) {
         RemoteCommand.POWER -> KeyEvent.KEYCODE_POWER
         RemoteCommand.HOME -> KeyEvent.KEYCODE_HOME
         RemoteCommand.BACK -> KeyEvent.KEYCODE_BACK

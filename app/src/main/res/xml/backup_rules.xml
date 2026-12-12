@@ -1,13 +1,14 @@
-<?xml version="1.0" encoding="utf-8"?><!--
-   Sample backup rules file; uncomment and customize as necessary.
-   See https://developer.android.com/guide/topics/data/autobackup
-   for details.
-   Note: This file is ignored for devices older than API 31
-   See https://developer.android.com/about/versions/12/backup-restore
+<?xml version="1.0" encoding="utf-8"?>
+<!--
+  Правила автобэкапа для Android 11 и ниже.
+  Секреты (токены сопряжения, клиентский ключ Android TV, отпечатки сертификатов ТВ)
+  исключены: они привязаны к этому телефону и не должны попадать в облако.
 -->
 <full-backup-content>
-    <!--
-   <include domain="sharedpref" path="."/>
-   <exclude domain="sharedpref" path="device.xml"/>
--->
+    <exclude domain="database" path="lazybones_db" />
+    <exclude domain="database" path="lazybones_db-wal" />
+    <exclude domain="database" path="lazybones_db-shm" />
+    <exclude domain="file" path="atv_client.p12" />
+    <exclude domain="file" path="atv_client.pw" />
+    <exclude domain="sharedpref" path="lazybones_tls_pins.xml" />
 </full-backup-content>

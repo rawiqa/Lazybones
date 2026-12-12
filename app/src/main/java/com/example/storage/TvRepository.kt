@@ -1,30 +1,59 @@
 package com.example.storage
 
 import com.example.core.model.TvDevice
+import com.example.security.CertificatePinStore
+import com.example.security.SecretCipher
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.map
 
-class TvRepository(private val dao: SavedTvDao) {
+/**
+ * @param cipher если задан, токены сопряжения хранятся в базе зашифрованными.
+ * @param pinStore если задан, при удалении ТВ забывается и закреплённый сертификат.
+ */
+class TvRepository(
+    private val dao: SavedTvDao,
+    private val cipher: SecretCipher? = null,
+    private val pinStore: CertificatePinStore? = null
+) {
 
     val savedTvs: Flow<List<TvDevice>> = dao.observeSavedTvs().map { list ->
-        list.map { it.toTvDevice() }
+        list.map { decode(it) }
     }
 
-    suspend fun getLastConnectedTv(): TvDevice? = dao.getLastConnectedTv()?.toTvDevice()
+    suspend fun getLastConnectedTv(): TvDevice? = dao.getLastConnectedTv()?.let { decode(it) }
 
-    suspend fun findByIp(ipAddress: String): TvDevice? = dao.findByIp(ipAddress)?.toTvDevice()
+    suspend fun findByIp(ipAddress: String): TvDevice? = dao.findByIp(ipAddress)?.let { decode(it) }
 
-    suspend fun findById(id: String): TvDevice? = dao.findById(id)?.toTvDevice()
+    suspend fun findById(id: String): TvDevice? = dao.findById(id)?.let { decode(it) }
 
     suspend fun saveConnectedTv(device: TvDevice) {
         val updated = device.copy(
             lastConnectedAt = System.currentTimeMillis(),
             isSaved = true
         )
-        dao.upsertTv(SavedTvEntity.fromTvDevice(updated))
+        val entity = SavedTvEntity.fromTvDevice(updated)
+        val token = entity.pairingToken
+        dao.upsertTv(
+            if (cipher != null && !token.isNullOrEmpty()) entity.copy(pairingToken = cipher.encrypt(token)) else entity
+        )
     }
 
-    suspend fun removeTv(id: String) = dao.deleteById(id)
+    suspend fun removeTv(id: String) {
+        dao.findById(id)?.let { pinStore?.forgetHost(it.ipAddress) }
+        dao.deleteById(id)
+    }
 
-    suspend fun clearAll() = dao.deleteAll()
+    suspend fun clearAll() {
+        pinStore?.clear()
+        dao.deleteAll()
+    }
+
+    private fun decode(entity: SavedTvEntity): TvDevice {
+        val device = entity.toTvDevice()
+        val token = device.pairingToken
+        if (cipher == null || token.isNullOrEmpty()) return device
+        // Если ключ шифрования недоступен (например, после сброса), токен считается потерянным — ТВ сопрягается заново.
+        val plain = runCatching { cipher.decrypt(token) }.getOrNull()
+        return device.copy(pairingToken = plain)
+    }
 }

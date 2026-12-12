@@ -2,6 +2,10 @@ package com.example.protocols
 
 import android.content.Context
 import android.os.Build
+import com.example.security.CertificatePinStore
+import com.example.security.PinningTrustManager
+import com.example.security.SecretCipher
+import com.example.security.AesGcmSecretCipher
 import java.io.ByteArrayInputStream
 import java.io.ByteArrayOutputStream
 import java.io.File
@@ -30,7 +34,11 @@ import javax.net.ssl.X509TrustManager
 /**
  * Manages a persistent RSA-2048 X.509 client certificate for Android TV Remote v2 mutual TLS.
  */
-class AndroidTvKeyStore(private val context: Context?) {
+class AndroidTvKeyStore(
+    private val context: Context?,
+    /** Шифрует пароль к файлу ключа (на Android — ключом из AndroidKeyStore). */
+    private val secretCipher: SecretCipher? = null
+) {
 
     data class ClientIdentity(
         val privateKey: PrivateKey,
@@ -38,26 +46,47 @@ class AndroidTvKeyStore(private val context: Context?) {
     )
 
     private val alias = "lazybones_atv_client"
-    private val storePassword = charArrayOf('L', 'z', 'b', '2', '0', '2', '6', '!')
+
+    /** Пароль старых версий (1.1.0 и ниже), нужен только чтобы прочитать и перешифровать старый файл. */
+    private val legacyPassword = charArrayOf('L', 'z', 'b', '2', '0', '2', '6', '!')
 
     @Volatile
     private var cachedIdentity: ClientIdentity? = null
+
+    private fun storeFile(): File? = context?.let { File(it.filesDir, "atv_client.p12") }
+    private fun passwordFile(): File? = context?.let { File(it.filesDir, "atv_client.pw") }
+
+    /** Пароль, зашифрованный ключом AndroidKeyStore; null, если его нет или его не удаётся расшифровать. */
+    private fun readWrappedPassword(): CharArray? {
+        val cipher = secretCipher ?: return null
+        val file = passwordFile()?.takeIf { it.exists() } ?: return null
+        return runCatching { cipher.decrypt(file.readText()).toCharArray() }.getOrNull()
+    }
 
     fun getOrCreateIdentity(): ClientIdentity {
         cachedIdentity?.let { return it }
         synchronized(this) {
             cachedIdentity?.let { return it }
-            val storeFile = context?.let { File(it.filesDir, "atv_client.p12") }
+            val storeFile = storeFile()
             val keyStore = KeyStore.getInstance("PKCS12")
 
             if (storeFile != null && storeFile.exists()) {
-                runCatching {
-                    storeFile.inputStream().use { keyStore.load(it, storePassword) }
-                    val key = keyStore.getKey(alias, storePassword) as? PrivateKey
-                    val cert = keyStore.getCertificate(alias) as? X509Certificate
-                    if (key != null && cert != null) {
-                        return ClientIdentity(key, cert).also { cachedIdentity = it }
+                val wrapped = readWrappedPassword()
+                val candidates = listOfNotNull(wrapped, legacyPassword)
+                for (password in candidates) {
+                    val identity = runCatching {
+                        val ks = KeyStore.getInstance("PKCS12")
+                        storeFile.inputStream().use { ks.load(it, password) }
+                        val key = ks.getKey(alias, password) as? PrivateKey
+                        val cert = ks.getCertificate(alias) as? X509Certificate
+                        if (key != null && cert != null) ClientIdentity(key, cert) else null
+                    }.getOrNull() ?: continue
+
+                    // Файл был защищён старым постоянным паролем из кода — перешифровываем.
+                    if (password === legacyPassword && secretCipher != null) {
+                        runCatching { persistIdentity(identity.privateKey, identity.certificate) }
                     }
+                    return identity.also { cachedIdentity = it }
                 }
             }
 
@@ -65,19 +94,37 @@ class AndroidTvKeyStore(private val context: Context?) {
             keyPairGenerator.initialize(2048, SecureRandom())
             val keyPair = keyPairGenerator.generateKeyPair()
             val certificate = buildSelfSignedX509Certificate(keyPair)
-
-            keyStore.load(null, null)
-            keyStore.setKeyEntry(alias, keyPair.private, storePassword, arrayOf(certificate))
-            if (storeFile != null) {
-                runCatching {
-                    storeFile.outputStream().use { keyStore.store(it, storePassword) }
-                }
-            }
+            runCatching { persistIdentity(keyPair.private, certificate) }
             return ClientIdentity(keyPair.private, certificate).also { cachedIdentity = it }
         }
     }
 
-    fun createSslContext(onServerCert: (X509Certificate) -> Unit): SSLContext {
+    /** Сохраняет ключ в p12 с новым случайным паролем, который хранится в зашифрованном виде. */
+    private fun persistIdentity(privateKey: PrivateKey, certificate: X509Certificate) {
+        val storeFile = storeFile() ?: return
+        val password: CharArray
+        val cipher = secretCipher
+        if (cipher != null) {
+            password = AesGcmSecretCipher.randomPassword().toCharArray()
+            passwordFile()?.writeText(cipher.encrypt(String(password)))
+        } else {
+            password = legacyPassword
+        }
+        val keyStore = KeyStore.getInstance("PKCS12")
+        keyStore.load(null, null)
+        keyStore.setKeyEntry(alias, privateKey, password, arrayOf(certificate))
+        storeFile.outputStream().use { keyStore.store(it, password) }
+    }
+
+    /**
+     * @param pinKey ключ закрепления сертификата (например "192.168.0.87:6466"); если задан вместе с
+     * [pinStore], сертификат ТВ проверяется по отпечатку, сохранённому при первом подключении.
+     */
+    fun createSslContext(
+        pinKey: String? = null,
+        pinStore: CertificatePinStore? = null,
+        onServerCert: (X509Certificate) -> Unit
+    ): SSLContext {
         val identity = getOrCreateIdentity()
         val keyManager = object : X509ExtendedKeyManager() {
             override fun getClientAliases(keyType: String?, issuers: Array<out Principal>?) = arrayOf(alias)
@@ -88,13 +135,18 @@ class AndroidTvKeyStore(private val context: Context?) {
             override fun getPrivateKey(alias: String?) = identity.privateKey
         }
 
-        val trustManager = object : X509TrustManager {
-            override fun checkClientTrusted(chain: Array<out X509Certificate>?, authType: String?) = Unit
-            override fun checkServerTrusted(chain: Array<out X509Certificate>?, authType: String?) {
-                val leaf = chain?.firstOrNull()
-                if (leaf != null) onServerCert(leaf)
+        val trustManager: X509TrustManager = if (pinKey != null && pinStore != null) {
+            PinningTrustManager({ pinKey }, pinStore, onServerCert)
+        } else {
+            // Без хранилища отпечатков (например, в тестах) сертификат только передаётся вызывающему коду.
+            object : X509TrustManager {
+                override fun checkClientTrusted(chain: Array<out X509Certificate>?, authType: String?) = Unit
+                override fun checkServerTrusted(chain: Array<out X509Certificate>?, authType: String?) {
+                    val leaf = chain?.firstOrNull()
+                    if (leaf != null) onServerCert(leaf)
+                }
+                override fun getAcceptedIssuers(): Array<X509Certificate> = emptyArray()
             }
-            override fun getAcceptedIssuers(): Array<X509Certificate> = emptyArray()
         }
 
         return SSLContext.getInstance("TLSv1.2").apply {

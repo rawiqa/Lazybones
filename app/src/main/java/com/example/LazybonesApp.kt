@@ -9,6 +9,9 @@ import com.example.discovery.WifiNetworkMonitor
 import com.example.feedback.FeedbackManager
 import com.example.protocols.AndroidTvKeyStore
 import com.example.protocols.TvAdapterFactory
+import com.example.security.AndroidKeystoreKeys
+import com.example.security.CertificatePinStore
+import com.example.security.SharedPrefsPinStorage
 import com.example.sensors.VoiceInputHelper
 import com.example.storage.LazybonesDatabase
 import com.example.storage.SettingsDataStore
@@ -44,15 +47,17 @@ class LazybonesApp : Application() {
 
         settingsDataStore = SettingsDataStore(this)
         val database = LazybonesDatabase.getInstance(this)
-        tvRepository = TvRepository(database.savedTvDao())
+        val secretCipher = AndroidKeystoreKeys.defaultCipher()
+        val pinStore = CertificatePinStore(SharedPrefsPinStorage(this))
+        tvRepository = TvRepository(database.savedTvDao(), secretCipher, pinStore)
 
         wifiMonitor = WifiNetworkMonitor(this).apply { start() }
         val ssdpScanner = SsdpScanner(this, httpClient)
         val nsdClient = NsdDiscoveryClient(this)
         discoveryManager = DeviceDiscoveryManager(nsdClient, ssdpScanner, wifiMonitor)
 
-        val keyStore = AndroidTvKeyStore(this)
-        val adapterFactory = TvAdapterFactory(this, httpClient, keyStore)
+        val keyStore = AndroidTvKeyStore(this, secretCipher)
+        val adapterFactory = TvAdapterFactory(this, httpClient, keyStore, pinStore)
         connectionManager = TvConnectionManager(
             adapterFactory = adapterFactory,
             tvRepository = tvRepository,

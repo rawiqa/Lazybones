@@ -1,19 +1,24 @@
-<?xml version="1.0" encoding="utf-8"?><!--
-   Sample data extraction rules file; uncomment and customize as necessary.
-   See https://developer.android.com/about/versions/12/backup-restore#xml-changes
-   for details.
+<?xml version="1.0" encoding="utf-8"?>
+<!--
+  Правила резервного копирования и переноса данных для Android 12+.
+  Секреты (токены сопряжения, клиентский ключ Android TV, отпечатки сертификатов ТВ)
+  исключены из облачного бэкапа и переноса на другое устройство.
 -->
 <data-extraction-rules>
     <cloud-backup>
-        <!-- TODO: Use <include> and <exclude> to control what is backed up.
-        <include .../>
-        <exclude .../>
-        -->
+        <exclude domain="database" path="lazybones_db" />
+        <exclude domain="database" path="lazybones_db-wal" />
+        <exclude domain="database" path="lazybones_db-shm" />
+        <exclude domain="file" path="atv_client.p12" />
+        <exclude domain="file" path="atv_client.pw" />
+        <exclude domain="sharedpref" path="lazybones_tls_pins.xml" />
     </cloud-backup>
-    <!--
     <device-transfer>
-        <include .../>
-        <exclude .../>
+        <exclude domain="database" path="lazybones_db" />
+        <exclude domain="database" path="lazybones_db-wal" />
+        <exclude domain="database" path="lazybones_db-shm" />
+        <exclude domain="file" path="atv_client.p12" />
+        <exclude domain="file" path="atv_client.pw" />
+        <exclude domain="sharedpref" path="lazybones_tls_pins.xml" />
     </device-transfer>
-    -->
 </data-extraction-rules>

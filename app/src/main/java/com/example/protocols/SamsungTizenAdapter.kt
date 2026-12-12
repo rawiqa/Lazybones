@@ -12,6 +12,8 @@ import kotlinx.coroutines.flow.MutableSharedFlow
 import kotlinx.coroutines.flow.asSharedFlow
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
+import com.example.security.CertificatePinStore
+import com.example.security.PinningTrustManager
 import okhttp3.OkHttpClient
 import okhttp3.Request
 import okhttp3.Response
@@ -32,7 +34,8 @@ import javax.net.ssl.X509TrustManager
  * - Fallback WS (older non-token models): ws://<ip>:8001/api/v2/channels/samsung.remote.control?name=...
  */
 class SamsungTizenAdapter(
-    private val baseClient: OkHttpClient
+    private val baseClient: OkHttpClient,
+    private val pinStore: CertificatePinStore = CertificatePinStore()
 ) : TvProtocolAdapter {
 
     override val capabilities = TvCapabilities(
@@ -296,7 +299,7 @@ class SamsungTizenAdapter(
         socket = null
     }
 
-    private fun mapCommandToSamsungKey(cmd: RemoteCommand): String? = when (cmd) {
+    internal fun mapCommandToSamsungKey(cmd: RemoteCommand): String? = when (cmd) {
         RemoteCommand.POWER -> "KEY_POWER"
         RemoteCommand.HOME -> "KEY_HOME"
         RemoteCommand.BACK -> "KEY_RETURN"
@@ -337,19 +340,16 @@ class SamsungTizenAdapter(
     }
 
     private fun createLanWebSocketClient(base: OkHttpClient): OkHttpClient {
-        val trustAll = object : X509TrustManager {
-            override fun checkClientTrusted(chain: Array<out X509Certificate>?, authType: String?) = Unit
-            override fun checkServerTrusted(chain: Array<out X509Certificate>?, authType: String?) = Unit
-            override fun getAcceptedIssuers(): Array<X509Certificate> = emptyArray()
-        }
+        // Сертификат ТВ самоподписанный: сверяем его с отпечатком, запомненным при первом подключении.
+        val trustManager = PinningTrustManager({ currentDevice?.ipAddress }, pinStore)
         val ssl = SSLContext.getInstance("TLS").apply {
-            init(null, arrayOf<TrustManager>(trustAll), SecureRandom())
+            init(null, arrayOf<TrustManager>(trustManager), SecureRandom())
         }
         return base.newBuilder()
             .connectTimeout(6, TimeUnit.SECONDS)
             .readTimeout(0, TimeUnit.MILLISECONDS)
             .pingInterval(20, TimeUnit.SECONDS)
-            .sslSocketFactory(ssl.socketFactory, trustAll)
+            .sslSocketFactory(ssl.socketFactory, trustManager)
             .hostnameVerifier { hostname, _ -> hostname == currentDevice?.ipAddress }
             .build()
     }

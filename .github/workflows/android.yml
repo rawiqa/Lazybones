@@ -7,8 +7,9 @@ on:
   pull_request:
   workflow_dispatch:
 
+# По умолчанию — только чтение. Запись нужна одной задаче (release) и выдаётся ей отдельно.
 permissions:
-  contents: write
+  contents: read
 
 concurrency:
   group: ${{ github.workflow }}-${{ github.ref }}
@@ -16,6 +17,7 @@ concurrency:
 
 jobs:
   build:
+    name: Тесты и debug-сборка
     runs-on: ubuntu-latest
     steps:
       - name: Checkout source
@@ -38,34 +40,114 @@ jobs:
       - name: Make gradlew executable
         run: chmod +x ./gradlew
 
-      - name: Run unit tests and build APK
+      - name: Run unit tests and build debug APK
         run: ./gradlew --no-daemon testDebugUnitTest assembleDebug
 
-      - name: Prepare APK
-        run: cp app/build/outputs/apk/debug/app-debug.apk Lazybones.apk
-
-      - name: Upload APK artifact
+      - name: Upload test reports
+        if: always()
         uses: actions/upload-artifact@v4
         with:
-          name: Lazybones-${{ github.ref_name }}-APK
-          path: Lazybones.apk
-          if-no-files-found: error
-          retention-days: 30
+          name: test-reports
+          path: app/build/reports/tests/
+          if-no-files-found: ignore
+          retention-days: 14
 
-      - name: Publish GitHub Release for version tags
-        if: startsWith(github.ref, 'refs/tags/v')
+      - name: Upload debug APK artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: Lazybones-${{ github.ref_name }}-debug-APK
+          path: app/build/outputs/apk/debug/app-debug.apk
+          if-no-files-found: error
+          retention-days: 14
+
+  release:
+    name: Подписанный релиз
+    needs: build
+    if: startsWith(github.ref, 'refs/tags/v')
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
+      - name: Checkout source
+        uses: actions/checkout@v4
+
+      - name: Set up JDK 21
+        uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: "21"
+
+      - name: Accept Android SDK licenses
+        run: yes | sdkmanager --licenses > /dev/null || true
+
+      - name: Set up Gradle
+        uses: gradle/actions/setup-gradle@v4
+
+      - name: Make gradlew executable
+        run: chmod +x ./gradlew
+
+      - name: Decode release keystore
+        id: keystore
+        env:
+          KEYSTORE_BASE64: ${{ secrets.KEYSTORE_BASE64 }}
+        run: |
+          if [ -n "$KEYSTORE_BASE64" ]; then
+            echo "$KEYSTORE_BASE64" | base64 -d > "$RUNNER_TEMP/release.jks"
+            echo "signed=true" >> "$GITHUB_OUTPUT"
+          else
+            echo "signed=false" >> "$GITHUB_OUTPUT"
+            echo "::warning::Секрет KEYSTORE_BASE64 не задан — релиз будет подписан debug-ключом и помечен как предварительный."
+          fi
+
+      - name: Build release APK (permanent key)
+        if: steps.keystore.outputs.signed == 'true'
+        env:
+          KEYSTORE_PATH: ${{ runner.temp }}/release.jks
+          STORE_PASSWORD: ${{ secrets.KEYSTORE_PASSWORD }}
+          KEY_PASSWORD: ${{ secrets.KEY_PASSWORD }}
+        run: |
+          ./gradlew --no-daemon assembleRelease
+          cp app/build/outputs/apk/release/app-release.apk Lazybones.apk
+
+      - name: Build debug-signed APK (fallback)
+        if: steps.keystore.outputs.signed != 'true'
+        run: |
+          ./gradlew --no-daemon assembleDebug
+          cp app/build/outputs/apk/debug/app-debug.apk Lazybones.apk
+
+      - name: Verify signature
+        id: verify
+        run: |
+          APKSIGNER=$(ls "$ANDROID_HOME"/build-tools/*/apksigner | sort -V | tail -n 1)
+          "$APKSIGNER" verify --print-certs Lazybones.apk | tee "$RUNNER_TEMP/certs.txt"
+          SHA=$(grep -m1 "certificate SHA-256 digest" "$RUNNER_TEMP/certs.txt" | awk '{print $NF}')
+          echo "sha=$SHA" >> "$GITHUB_OUTPUT"
+          sha256sum Lazybones.apk | awk '{print $1}' > "$RUNNER_TEMP/apk.sha256"
+          echo "apk_sha=$(cat "$RUNNER_TEMP/apk.sha256")" >> "$GITHUB_OUTPUT"
+
+      - name: Remove keystore
+        if: always()
+        run: rm -f "$RUNNER_TEMP/release.jks"
+
+      - name: Publish GitHub Release
         uses: softprops/action-gh-release@v2
         with:
           name: Lazybones ${{ github.ref_name }}
-          prerelease: false
-          make_latest: true
+          # Теги вида v1.3.0-beta.1 или APK без постоянной подписи — предварительные релизы.
+          prerelease: ${{ contains(github.ref_name, '-') || steps.keystore.outputs.signed != 'true' }}
+          make_latest: ${{ !contains(github.ref_name, '-') && steps.keystore.outputs.signed == 'true' }}
           generate_release_notes: true
           body: |
             ## Скачать
 
-            **[⬇️ Lazybones.apk](https://github.com/${{ github.repository }}/releases/download/${{ github.ref_name }}/Lazybones.apk)** — установите на Android 7.0 и новее.
+            **[⬇️ Lazybones.apk](https://github.com/${{ github.repository }}/releases/download/${{ github.ref_name }}/Lazybones.apk)** — Android 7.0 и новее. Телефон и ТВ должны быть в одной сети Wi-Fi.
 
-            Телефон и телевизор должны быть в одной сети Wi-Fi. Подробности — в [README](https://github.com/${{ github.repository }}#readme).
+            ## Подпись
 
-            > ⚠️ Тестовая сборка: подписана временным debug-ключом CI. Для стабильных обновлений поверх предыдущих версий потребуется постоянный ключ подписи автора.
+            ${{ steps.keystore.outputs.signed == 'true' && 'APK подписан постоянным ключом автора проекта: обновления будут устанавливаться поверх этой версии.' || '⚠️ APK подписан временным debug-ключом CI — для тестирования, не для обновлений.' }}
+
+            - SHA-256 сертификата подписи: `${{ steps.verify.outputs.sha }}`
+            - SHA-256 файла APK: `${{ steps.verify.outputs.apk_sha }}`
+
+            Подробности и статус проверки — в [README](https://github.com/${{ github.repository }}#readme) и [чек-листе релиза](https://github.com/${{ github.repository }}/blob/main/RELEASE_CHECKLIST.md).
           files: Lazybones.apk
