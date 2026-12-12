@@ -27,8 +27,10 @@ jobs:
           distribution: temurin
           java-version: "21"
 
-      - name: Set up Android SDK
-        uses: android-actions/setup-android@v3
+      # На ubuntu-latest Android SDK уже установлен; достаточно принять лицензии,
+      # недостающие компоненты Gradle докачает сам.
+      - name: Accept Android SDK licenses
+        run: yes | sdkmanager --licenses > /dev/null || true
 
       - name: Set up Gradle
         uses: gradle/actions/setup-gradle@v4
