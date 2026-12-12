@@ -79,12 +79,17 @@ class AndroidTvRemoteAdapter(
     private var pairingInput: InputStream? = null
     private var pairingServerCert: X509Certificate? = null
 
-    private var imeCounter = 1
+    private var imeCounter = 0
     private var fieldCounter = 0
+    /** ТВ уже сообщал, что на экране есть поле ввода (ime_key_inject / ime_show_request). */
+    @Volatile private var imeFieldSeen = false
 
     override suspend fun connect(device: TvDevice) {
         disconnect()
         currentDevice = device
+        imeCounter = 0
+        fieldCounter = 0
+        imeFieldSeen = false
         _events.emit(AdapterEvent.Connecting(device))
 
         withContext(Dispatchers.IO) {
@@ -217,12 +222,15 @@ class AndroidTvRemoteAdapter(
                         ProtoWire.writeFramedMessage(output, pong)
                     }
                 }
-                11, 13 -> { // ime_key_inject or ime_show_request
-                    val sub = ProtoWire.decodeFields(field.bytes)
-                    sub.firstOrNull { it.number == 2 }?.let { statusField ->
-                        val statusSub = ProtoWire.decodeFields(statusField.bytes)
-                        statusSub.firstOrNull { it.number == 1 }?.varint?.let { fieldCounter = it.toInt() }
-                    }
+                AndroidTvIme.MSG_IME_KEY_INJECT -> {
+                    val c = AndroidTvIme.parseKeyInject(field.bytes)
+                    c.imeCounter?.let { imeCounter = it }
+                    c.fieldCounter?.let { fieldCounter = it }
+                    imeFieldSeen = true
+                }
+                AndroidTvIme.MSG_IME_SHOW_REQUEST -> {
+                    AndroidTvIme.parseShowRequest(field.bytes).fieldCounter?.let { fieldCounter = it }
+                    imeFieldSeen = true
                 }
                 3 -> { // remote_error
                     val errFields = ProtoWire.decodeFields(field.bytes)
@@ -416,21 +424,15 @@ class AndroidTvRemoteAdapter(
     override suspend fun sendText(text: String): Result<Unit> = withContext(Dispatchers.IO) {
         val output = remoteOutput ?: return@withContext Result.failure(IllegalStateException("Нет подключения к ТВ"))
         if (text.isEmpty()) return@withContext Result.success(Unit)
+        if (!imeFieldSeen) {
+            _events.emit(
+                AdapterEvent.InfoNotice(
+                    "На ТВ не выбрано поле ввода. Откройте поле на экране ТВ (нажмите OK на нём) и отправьте текст ещё раз."
+                )
+            )
+        }
         return@withContext runCatching {
-            val batchPayload = ProtoWire.Writer().apply {
-                writeMessageField(12) { // remote_ime_batch_edit
-                    writeInt32Field(1, imeCounter++)
-                    writeInt32Field(2, fieldCounter)
-                    writeMessageField(3) { // edit_info
-                        writeInt32Field(1, 2) // insert
-                        writeMessageField(2) { // text_field_status
-                            writeInt32Field(1, 0)
-                            writeInt32Field(2, 0)
-                            writeStringField(3, text)
-                        }
-                    }
-                }
-            }.toByteArray()
+            val batchPayload = AndroidTvIme.buildBatchEdit(imeCounter, fieldCounter, text)
             writeMutex.withLock {
                 ProtoWire.writeFramedMessage(output, batchPayload)
             }
