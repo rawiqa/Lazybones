@@ -164,18 +164,19 @@
 
 ## Скриншоты
 
-Скриншоты главного экрана, классического пульта, тачпада и настроек будут добавлены в [`docs/screenshots`](docs/screenshots) после получения снимков с реального устройства.
-
-<!--
-Когда появятся скрины, раскомментируйте и поправьте имена файлов:
-
 <p align="center">
-  <img src="docs/screenshots/home.png" width="23%" alt="Главный экран" />
-  <img src="docs/screenshots/remote.png" width="23%" alt="Классический пульт" />
-  <img src="docs/screenshots/touchpad.png" width="23%" alt="Тачпад" />
-  <img src="docs/screenshots/settings.png" width="23%" alt="Настройки" />
+  <img src="docs/screenshots/home.jpg" width="23%" alt="Главный экран" />
+  <img src="docs/screenshots/remote.jpg" width="23%" alt="Классический пульт" />
+  <img src="docs/screenshots/touchpad.jpg" width="23%" alt="Тачпад" />
+  <img src="docs/screenshots/text-input.jpg" width="23%" alt="Ввод текста на ТВ" />
 </p>
--->
+<p align="center">
+  <img src="docs/screenshots/touchpad-settings.jpg" width="23%" alt="Настройки тачпада" />
+  <img src="docs/screenshots/settings.jpg" width="23%" alt="Настройки" />
+  <img src="docs/screenshots/about.jpg" width="23%" alt="О приложении" />
+</p>
+
+<p align="center"><sub>Главный экран · Классический пульт · Тачпад · Ввод текста · Настройки тачпада · Настройки · О приложении</sub></p>
 
 ## Сборка из исходников
 
