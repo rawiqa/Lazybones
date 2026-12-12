@@ -9,6 +9,7 @@ import com.example.core.model.ConnectionState
 import com.example.core.model.ControlMode
 import com.example.core.model.RemoteCommand
 import com.example.core.model.TouchpadPointerMode
+import com.example.core.touchpad.TouchpadEngine
 import com.example.core.model.TvDevice
 import com.example.core.model.TvPlatform
 import com.example.sensors.VoiceRecognitionState
@@ -21,7 +22,6 @@ import kotlinx.coroutines.flow.asSharedFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.launch
-import kotlin.math.abs
 
 class RemoteViewModel(application: Application) : AndroidViewModel(application) {
 
@@ -69,10 +69,7 @@ class RemoteViewModel(application: Application) : AndroidViewModel(application) 
     private val _showVoiceDialog = MutableStateFlow(false)
     val showVoiceDialog: StateFlow<Boolean> = _showVoiceDialog.asStateFlow()
 
-    private var dpadAccumX = 0f
-    private var dpadAccumY = 0f
-    private var scrollAccumY = 0f
-    private var lastTouchpadStepMs = 0L
+    private val touchpadEngine = TouchpadEngine()
 
     init {
         viewModelScope.launch {
@@ -165,45 +162,25 @@ class RemoteViewModel(application: Application) : AndroidViewModel(application) 
         _touchpadPointerMode.value = mode
     }
 
+    /** Вызывается в начале каждого касания: сбрасывает накопленные остатки прошлого жеста. */
+    fun onTouchpadGestureStart() = touchpadEngine.reset()
+
+    /** dx/dy — смещение пальца в dp. */
     fun onTouchpadMove(dx: Float, dy: Float, isHoldingDrag: Boolean = false) {
         val s = settings.value
-        val sign = if (s.touchpadInvertDirection) -1f else 1f
-        val scaledDx = dx * s.touchpadSensitivity * s.touchpadSpeed * s.cursorSpeed * sign
-        val scaledDy = dy * s.touchpadSensitivity * s.touchpadSpeed * s.cursorSpeed * sign
-
         val connected = connectionState.value as? ConnectionState.Connected
         val useHardwareCursor = _touchpadPointerMode.value == TouchpadPointerMode.HARDWARE_CURSOR &&
             (connected?.capabilities?.supportsHardwareCursor == true)
 
-        viewModelScope.launch {
-            if (useHardwareCursor) {
-                connectionManager.moveCursor(scaledDx, scaledDy, isHoldingDrag)
-            } else {
-                dpadAccumX += scaledDx
-                dpadAccumY += scaledDy
-                val threshold = 48f
-                val now = System.currentTimeMillis()
-                if (now - lastTouchpadStepMs < 95L) return@launch
-
-                when {
-                    abs(dpadAccumX) >= threshold && abs(dpadAccumX) >= abs(dpadAccumY) -> {
-                        val cmd = if (dpadAccumX > 0) RemoteCommand.RIGHT else RemoteCommand.LEFT
-                        dpadAccumX = 0f
-                        dpadAccumY = 0f
-                        lastTouchpadStepMs = now
-                        feedbackManager.performTap(s.hapticEnabled, false)
-                        connectionManager.sendCommand(cmd)
-                    }
-                    abs(dpadAccumY) >= threshold && abs(dpadAccumY) > abs(dpadAccumX) -> {
-                        val cmd = if (dpadAccumY > 0) RemoteCommand.DOWN else RemoteCommand.UP
-                        dpadAccumX = 0f
-                        dpadAccumY = 0f
-                        lastTouchpadStepMs = now
-                        feedbackManager.performTap(s.hapticEnabled, false)
-                        connectionManager.sendCommand(cmd)
-                    }
-                }
+        if (useHardwareCursor) {
+            val move = touchpadEngine.cursorMove(dx, dy, s.touchpadSensitivity, s.touchpadInvertDirection) ?: return
+            viewModelScope.launch {
+                connectionManager.moveCursor(move.first.toFloat(), move.second.toFloat(), isHoldingDrag)
             }
+        } else {
+            val cmd = touchpadEngine.focusStep(dx, dy, s.touchpadSensitivity, s.touchpadInvertDirection) ?: return
+            feedbackManager.performTap(s.hapticEnabled, false)
+            viewModelScope.launch { connectionManager.sendCommand(cmd) }
         }
     }
 
@@ -239,35 +216,23 @@ class RemoteViewModel(application: Application) : AndroidViewModel(application) 
         }
     }
 
+    /** dx/dy — смещение двух пальцев в dp. */
     fun onTouchpadTwoFingerScroll(dx: Float, dy: Float) {
         val s = settings.value
-        val sign = if (s.touchpadInvertDirection) -1f else 1f
         val connected = connectionState.value as? ConnectionState.Connected
         val supportsHardwareScroll = connected?.capabilities?.supportsScroll == true &&
             _touchpadPointerMode.value == TouchpadPointerMode.HARDWARE_CURSOR
+        val sign = if (s.touchpadInvertDirection) -1f else 1f
 
-        viewModelScope.launch {
-            if (supportsHardwareScroll) {
-                connectionManager.scrollCursor(dx * sign * 0.6f, dy * sign * 0.6f)
-            } else {
-                scrollAccumY += dy * sign
-                val now = System.currentTimeMillis()
-                if (abs(scrollAccumY) >= 42f && now - lastTouchpadStepMs >= 110L) {
-                    val cmd = if (scrollAccumY > 0) RemoteCommand.DOWN else RemoteCommand.UP
-                    scrollAccumY = 0f
-                    lastTouchpadStepMs = now
-                    feedbackManager.performTap(s.hapticEnabled, false)
-                    connectionManager.sendCommand(cmd)
-                }
+        if (supportsHardwareScroll) {
+            viewModelScope.launch {
+                connectionManager.scrollCursor(dx * sign * 2f, dy * sign * 2f)
             }
+        } else {
+            val cmd = touchpadEngine.scrollStep(dy, s.touchpadInvertDirection) ?: return
+            feedbackManager.performTap(s.hapticEnabled, false)
+            viewModelScope.launch { connectionManager.sendCommand(cmd) }
         }
-    }
-
-    fun resetTouchpadCalibration() {
-        dpadAccumX = 0f
-        dpadAccumY = 0f
-        scrollAccumY = 0f
-        viewModelScope.launch { _uiMessages.emit("Калибровка тачпада сброшена") }
     }
 
     // --- Text & Voice Input ---

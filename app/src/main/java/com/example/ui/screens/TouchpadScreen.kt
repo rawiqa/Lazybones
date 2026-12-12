@@ -1,7 +1,6 @@
 package com.example.ui.screens
 
 import androidx.activity.compose.BackHandler
-import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
@@ -28,17 +27,13 @@ import androidx.compose.material.icons.filled.Home
 import androidx.compose.material.icons.filled.Keyboard
 import androidx.compose.material.icons.filled.Menu
 import androidx.compose.material.icons.filled.TouchApp
-import androidx.compose.material.icons.filled.Tune
 import androidx.compose.material.icons.filled.VolumeDown
 import androidx.compose.material3.FilterChip
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.Slider
 import androidx.compose.material3.Surface
-import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
-import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -54,7 +49,6 @@ import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.input.pointer.positionChange
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.unit.dp
-import com.example.core.model.AppSettings
 import com.example.core.model.ConnectionState
 import com.example.core.model.ControlMode
 import com.example.core.model.RemoteCommand
@@ -63,23 +57,20 @@ import com.example.ui.components.ConnectionStatusBadge
 import com.example.ui.components.ModeSwitcherBar
 import com.example.ui.components.RemoteTactileButton
 import com.example.ui.theme.WarmAmber
-import kotlin.math.abs
 
 @Composable
 fun TouchpadScreen(
     connectionState: ConnectionState,
     activeMode: ControlMode,
     pointerMode: TouchpadPointerMode,
-    settings: AppSettings,
     onSelectMode: (ControlMode) -> Unit,
     onSelectPointerMode: (TouchpadPointerMode) -> Unit,
     onMove: (Float, Float, Boolean) -> Unit,
     onTap: () -> Unit,
     onDoubleTap: () -> Unit,
     onTwoFingerScroll: (Float, Float) -> Unit,
-    onCalibrate: () -> Unit,
+    onGestureStart: () -> Unit,
     onCommand: (RemoteCommand) -> Unit,
-    onUpdateSettings: ((AppSettings) -> AppSettings) -> Unit,
     onOpenDiscovery: () -> Unit,
     onOpenKeyboard: () -> Unit,
     onBackHome: () -> Unit,
@@ -87,7 +78,6 @@ fun TouchpadScreen(
 ) {
     BackHandler(onBack = onBackHome)
 
-    var showTuning by remember { mutableStateOf(false) }
     var activeTouchPoint by remember { mutableStateOf<Offset?>(null) }
     var isHoldingDrag by remember { mutableStateOf(false) }
 
@@ -122,12 +112,6 @@ fun TouchpadScreen(
                     onClick = onOpenDiscovery,
                     modifier = Modifier.weight(1f)
                 )
-                IconButton(
-                    onClick = { showTuning = !showTuning },
-                    modifier = Modifier.testTag("touchpad_tuning_toggle")
-                ) {
-                    Icon(Icons.Default.Tune, contentDescription = "Настройки тачпада")
-                }
                 IconButton(onClick = onOpenKeyboard) {
                     Icon(Icons.Default.Keyboard, contentDescription = "Клавиатура", tint = MaterialTheme.colorScheme.primary)
                 }
@@ -154,10 +138,6 @@ fun TouchpadScreen(
                     label = { Text("Навигация фокусом", maxLines = 1) },
                     modifier = Modifier.testTag("touchpad_mode_focus_chip")
                 )
-                Spacer(Modifier.weight(1f))
-                TextButton(onClick = onCalibrate) {
-                    Text("Сброс")
-                }
             }
 
             if (connected != null && !supportsCursor) {
@@ -166,57 +146,6 @@ fun TouchpadScreen(
                     style = MaterialTheme.typography.labelMedium,
                     color = WarmAmber
                 )
-            }
-
-            // Expandable Sensitivity / Inversion Tuning Card
-            AnimatedVisibility(visible = showTuning) {
-                Surface(
-                    shape = RoundedCornerShape(18.dp),
-                    color = MaterialTheme.colorScheme.surface,
-                    border = BorderStroke(1.dp, MaterialTheme.colorScheme.outline),
-                    modifier = Modifier.fillMaxWidth()
-                ) {
-                    Column(
-                        modifier = Modifier.padding(14.dp),
-                        verticalArrangement = Arrangement.spacedBy(6.dp)
-                    ) {
-                        Row(
-                            modifier = Modifier.fillMaxWidth(),
-                            horizontalArrangement = Arrangement.SpaceBetween
-                        ) {
-                            Text("Чувствительность", style = MaterialTheme.typography.bodyMedium)
-                            Text(String.format("%.2f", settings.touchpadSensitivity), style = MaterialTheme.typography.labelMedium)
-                        }
-                        Slider(
-                            value = settings.touchpadSensitivity,
-                            onValueChange = { v -> onUpdateSettings { it.copy(touchpadSensitivity = v) } },
-                            valueRange = 0.5f..2.8f
-                        )
-                        Row(
-                            modifier = Modifier.fillMaxWidth(),
-                            horizontalArrangement = Arrangement.SpaceBetween
-                        ) {
-                            Text("Скорость курсора", style = MaterialTheme.typography.bodyMedium)
-                            Text(String.format("%.2f", settings.touchpadSpeed), style = MaterialTheme.typography.labelMedium)
-                        }
-                        Slider(
-                            value = settings.touchpadSpeed,
-                            onValueChange = { v -> onUpdateSettings { it.copy(touchpadSpeed = v) } },
-                            valueRange = 0.5f..2.8f
-                        )
-                        Row(
-                            modifier = Modifier.fillMaxWidth(),
-                            verticalAlignment = Alignment.CenterVertically,
-                            horizontalArrangement = Arrangement.SpaceBetween
-                        ) {
-                            Text("Инверсия направления", style = MaterialTheme.typography.bodyMedium)
-                            Switch(
-                                checked = settings.touchpadInvertDirection,
-                                onCheckedChange = { inv -> onUpdateSettings { it.copy(touchpadInvertDirection = inv) } }
-                            )
-                        }
-                    }
-                }
             }
 
             // Expansive Laptop-Grade Touchpad Surface
@@ -234,7 +163,7 @@ fun TouchpadScreen(
                     .weight(1f)
                     .testTag("touchpad_surface")
                     .clip(RoundedCornerShape(28.dp))
-                    .pointerInput(pointerMode, settings) {
+                    .pointerInput(pointerMode) {
                         awaitEachGesture {
                             val down = awaitFirstDown(requireUnconsumed = false)
                             val downTime = System.currentTimeMillis()
@@ -242,6 +171,8 @@ fun TouchpadScreen(
                             var longPressTriggered = false
                             var twoFingerDetected = false
                             activeTouchPoint = down.position
+                            onGestureStart()
+                            val dpScale = density
 
                             while (true) {
                                 val event = awaitPointerEvent(PointerEventPass.Main)
@@ -255,8 +186,8 @@ fun TouchpadScreen(
                                     val avgDelta = activePointers
                                         .map { it.positionChange() }
                                         .fold(Offset.Zero) { acc, d -> acc + d } / activePointers.size.toFloat()
-                                    if (abs(avgDelta.x) > 0.3f || abs(avgDelta.y) > 0.3f) {
-                                        onTwoFingerScroll(avgDelta.x, avgDelta.y)
+                                    if (avgDelta != Offset.Zero) {
+                                        onTwoFingerScroll(avgDelta.x / dpScale, avgDelta.y / dpScale)
                                     }
                                     activePointers.forEach { it.consume() }
                                 } else {
@@ -271,8 +202,8 @@ fun TouchpadScreen(
                                         isHoldingDrag = true
                                     }
 
-                                    if (abs(delta.x) > 0.25f || abs(delta.y) > 0.25f) {
-                                        onMove(delta.x, delta.y, isHoldingDrag)
+                                    if (delta != Offset.Zero) {
+                                        onMove(delta.x / dpScale, delta.y / dpScale, isHoldingDrag)
                                     }
                                     change.consume()
                                 }

@@ -131,14 +131,8 @@ fun SettingsScreen(
                     SettingsSliderRow(
                         label = "Чувствительность тачпада",
                         value = settings.touchpadSensitivity,
-                        range = 0.5f..2.8f,
+                        range = 0.5f..2.0f,
                         onChange = { v -> onUpdateSettings { it.copy(touchpadSensitivity = v) } }
-                    )
-                    SettingsSliderRow(
-                        label = "Общая скорость курсора",
-                        value = settings.cursorSpeed,
-                        range = 0.5f..2.5f,
-                        onChange = { v -> onUpdateSettings { it.copy(cursorSpeed = v) } }
                     )
                 }
             }
