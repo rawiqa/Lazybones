@@ -9,12 +9,19 @@
 
 [![Скачать APK](https://img.shields.io/badge/%E2%AC%87%EF%B8%8F_%D0%A1%D0%BA%D0%B0%D1%87%D0%B0%D1%82%D1%8C-Lazybones.apk-3DDC84?style=for-the-badge&logo=android&logoColor=white)](https://github.com/rawiqa/Lazybones/releases/latest/download/Lazybones.apk)
 
+### 🆓 Приложение абсолютно бесплатное и без рекламы — и так будет всегда
+
+Без подписок, платных функций, встроенных покупок, рекламы и сбора данных. Исходный код открыт.
+
 [![Android CI](https://github.com/rawiqa/Lazybones/actions/workflows/android.yml/badge.svg)](https://github.com/rawiqa/Lazybones/actions/workflows/android.yml)
 [![Release](https://img.shields.io/github/v/release/rawiqa/Lazybones?label=release)](https://github.com/rawiqa/Lazybones/releases/latest)
 [![Downloads](https://img.shields.io/github/downloads/rawiqa/Lazybones/total)](https://github.com/rawiqa/Lazybones/releases)
 [![License: MIT](https://img.shields.io/github/license/rawiqa/Lazybones)](LICENSE)
 ![Android 7.0+](https://img.shields.io/badge/Android-7.0%2B-3DDC84?logo=android&logoColor=white)
 ![Kotlin](https://img.shields.io/badge/Kotlin-Jetpack%20Compose-7F52FF?logo=kotlin&logoColor=white)
+[![Stars](https://img.shields.io/github/stars/rawiqa/Lazybones?style=social)](https://github.com/rawiqa/Lazybones/stargazers)
+
+💬 **[Оставить отзыв или задать вопрос](https://github.com/rawiqa/Lazybones/discussions)** · 🐞 **[Сообщить об ошибке](https://github.com/rawiqa/Lazybones/issues/new/choose)** · ⭐ **Понравилось? Поставьте звезду репозиторию**
 
 </div>
 
@@ -30,6 +37,7 @@
 - [Разрешения и конфиденциальность](#разрешения-и-конфиденциальность)
 - [Известные ограничения](#известные-ограничения)
 - [Скриншоты](#скриншоты)
+- [Отзывы и обратная связь](#отзывы-и-обратная-связь)
 - [Сборка из исходников](#сборка-из-исходников)
 - [Устройство проекта](#устройство-проекта)
 - [Участие в разработке](#участие-в-разработке)
@@ -182,6 +190,21 @@
 </p>
 
 <p align="center"><sub>Главный экран · Классический пульт · Тачпад · Ввод текста · Настройки тачпада · Настройки · О приложении</sub></p>
+
+## Отзывы и обратная связь
+
+Проект живёт благодаря вашим отзывам: они помогают понять, что работает, а что нет, особенно на разных телевизорах.
+
+| Что хотите | Куда |
+|---|---|
+| Рассказать, как приложение работает на вашем ТВ, оставить отзыв, спросить или предложить идею | [**Discussions**](https://github.com/rawiqa/Lazybones/discussions) — комментарии и реакции 👍❤️🎉 |
+| Сообщить об ошибке | [**Issues → Сообщить об ошибке**](https://github.com/rawiqa/Lazybones/issues/new/choose) |
+| Рассказать, работает ли ваш ТВ | [**Issues → Совместимость с ТВ**](https://github.com/rawiqa/Lazybones/issues/new/choose) |
+| Просто сказать «спасибо» | Поставьте ⭐ репозиторию: так о приложении узнают другие |
+
+Чтобы писать и ставить реакции, нужен бесплатный аккаунт GitHub. Само приложение аккаунта не требует.
+
+> 🆓 **Обещание автора:** Lazybones остаётся бесплатным и без рекламы. Никаких платных функций, подписок и сбора данных не будет.
 
 ## Сборка из исходников
 

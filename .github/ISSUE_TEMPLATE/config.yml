@@ -1,5 +1,8 @@
 blank_issues_enabled: false
 contact_links:
+  - name: Отзывы, вопросы и идеи
+    url: https://github.com/rawiqa/Lazybones/discussions
+    about: Оставьте отзыв, задайте вопрос или предложите идею в Discussions. Для ошибок используйте формы ниже.
   - name: Сообщить об уязвимости
     url: https://github.com/rawiqa/Lazybones/security/advisories/new
     about: Уязвимости сообщайте приватно, не через публичный issue.
