@@ -17,4 +17,7 @@
     <string name="text_input_title">Ввод текста на ТВ</string>
     <string name="text_input_hint">Введите текст (RU / EN)…</string>
     <string name="voice_permission_rationale">Для голосового поиска через микрофон смартфона требуется разрешение на запись звука.</string>
+    <string name="widget_label">Пульт Lazybones</string>
+    <string name="widget_description">Маленькая кнопка: одно нажатие открывает пульт</string>
+    <string name="widget_text">Пульт</string>
 </resources>

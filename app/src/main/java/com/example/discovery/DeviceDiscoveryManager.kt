@@ -16,7 +16,8 @@ import kotlinx.coroutines.launch
 class DeviceDiscoveryManager(
     private val nsdClient: NsdDiscoveryClient,
     private val ssdpScanner: SsdpScanner,
-    private val wifiMonitor: WifiNetworkMonitor
+    private val wifiMonitor: WifiNetworkMonitor,
+    private val networkProbe: NetworkProbe = NetworkProbe()
 ) {
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
 
@@ -55,9 +56,18 @@ class DeviceDiscoveryManager(
                 ssdpResults.forEach { mergeDevice(it) }
             }
 
+            // Запасной вариант: прямой опрос адресов вокруг телефона (не зависит от multicast)
+            val subnetJob = launch {
+                val phoneIp = networkProbe.localIpv4() ?: return@launch
+                runCatching { networkProbe.scanSubnet(phoneIp) }
+                    .getOrDefault(emptyList())
+                    .forEach { mergeDevice(it) }
+            }
+
             delay(6500L)
             nsdJob.cancel()
             ssdpJob.join()
+            subnetJob.join()
             _isScanning.value = false
 
             if (_discoveredDevices.value.isEmpty()) {
@@ -77,9 +87,27 @@ class DeviceDiscoveryManager(
         if (!isValidIpv4(cleanIp)) {
             return Result.failure(IllegalArgumentException("Некорректный IPv4-адрес (пример: 192.168.1.45)"))
         }
-        val probed = ssdpScanner.probeIp(cleanIp, platform)
+        // Честная проверка портов вместо добавления «фантомного» ТВ, которое потом молча не подключается
+        val open = networkProbe.openPorts(cleanIp, TvPorts.DIAGNOSTIC)
+        val chosen = platform?.takeIf { it != TvPlatform.UNKNOWN }
+        val matches = if (chosen != null) {
+            NetworkLogic.portsFor(chosen).any { it in open }
+        } else {
+            NetworkLogic.platformForPorts(open) != null
+        }
+        if (!matches) {
+            return Result.failure(
+                IllegalStateException(
+                    NetworkLogic.manualProbeFailure(cleanIp, chosen, open, networkProbe.localIpv4())
+                )
+            )
+        }
+        val probed = ssdpScanner.probeIp(cleanIp, chosen)
+            ?: NetworkLogic.tvFromPorts(cleanIp, open)
             ?: return Result.failure(
-                IllegalStateException("Устройство по адресу $cleanIp не отвечает на портах Smart TV. Выберите платформу вручную или проверьте сеть.")
+                IllegalStateException(
+                    NetworkLogic.manualProbeFailure(cleanIp, chosen, open, networkProbe.localIpv4())
+                )
             )
         mergeDevice(probed)
         return Result.success(probed)

@@ -220,6 +220,10 @@ class TvConnectionManager(
                     _connectionState.value = ConnectionState.Disconnected
                     return
                 }
+                // Первую ошибку показываем сразу, чтобы пользователь видел причину и в окне поиска
+                if (event.isError && _connectionState.value !is ConnectionState.Reconnecting) {
+                    _notices.emit(event.reason)
+                }
                 val settings = settingsDataStore.settings.first()
                 if (event.isError && settings.autoReconnect && lastAttemptedDevice != null) {
                     scheduleAutoReconnect(event.device, event.reason)

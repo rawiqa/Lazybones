@@ -1,5 +1,6 @@
 package com.example
 
+import android.content.Intent
 import android.os.Bundle
 import androidx.activity.ComponentActivity
 import androidx.activity.SystemBarStyle
@@ -11,10 +12,13 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.safeDrawing
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.SnackbarHost
+import androidx.compose.material3.SnackbarDuration
 import androidx.compose.material3.SnackbarHostState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
+import androidx.compose.runtime.setValue
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Modifier
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
@@ -43,20 +47,35 @@ object NavRoutes {
 }
 
 class MainActivity : ComponentActivity() {
+
+    companion object {
+        /** Действие, которое отправляет виджет: открыть приложение сразу на экране пульта. */
+        const val ACTION_OPEN_REMOTE = "com.example.action.OPEN_REMOTE"
+    }
+
+    private var openRemoteSignal by mutableIntStateOf(0)
+
+    override fun onNewIntent(intent: Intent) {
+        super.onNewIntent(intent)
+        setIntent(intent)
+        if (intent.action == ACTION_OPEN_REMOTE) openRemoteSignal++
+    }
+
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
+        if (savedInstanceState == null && intent?.action == ACTION_OPEN_REMOTE) openRemoteSignal++
         enableEdgeToEdge(
             statusBarStyle = SystemBarStyle.dark(android.graphics.Color.TRANSPARENT),
             navigationBarStyle = SystemBarStyle.dark(android.graphics.Color.TRANSPARENT)
         )
         setContent {
-            LazybonesRoot()
+            LazybonesRoot(openRemoteSignal = openRemoteSignal)
         }
     }
 }
 
 @Composable
-fun LazybonesRoot(viewModel: RemoteViewModel = viewModel()) {
+fun LazybonesRoot(openRemoteSignal: Int = 0, viewModel: RemoteViewModel = viewModel()) {
     val settings by viewModel.settings.collectAsStateWithLifecycle()
     val connectionState by viewModel.connectionState.collectAsStateWithLifecycle()
     val savedTvs by viewModel.savedTvs.collectAsStateWithLifecycle()
@@ -74,7 +93,12 @@ fun LazybonesRoot(viewModel: RemoteViewModel = viewModel()) {
 
     LaunchedEffect(Unit) {
         viewModel.uiMessages.collect { message ->
-            snackbarHostState.showSnackbar(message)
+            val long = message.length > 120
+            snackbarHostState.showSnackbar(
+                message = message,
+                withDismissAction = long,
+                duration = if (long) SnackbarDuration.Indefinite else SnackbarDuration.Short
+            )
         }
     }
 
@@ -187,6 +211,20 @@ fun LazybonesRoot(viewModel: RemoteViewModel = viewModel()) {
                         onResetSettings = { viewModel.resetAllSettings() },
                         onBack = { navController.popBackStack() }
                     )
+                }
+            }
+
+            // Запуск из виджета: сразу открываем классический пульт (после того как NavHost собран)
+            LaunchedEffect(openRemoteSignal) {
+                if (openRemoteSignal > 0) {
+                    viewModel.selectMode(ControlMode.CLASSIC_REMOTE)
+                    if (connectionState is ConnectionState.Disconnected || connectionState is ConnectionState.Error) {
+                        viewModel.retryConnection()
+                    }
+                    navController.navigate(NavRoutes.ROUTE_CONTROL) {
+                        launchSingleTop = true
+                        popUpTo(NavRoutes.ROUTE_HOME)
+                    }
                 }
             }
         }
