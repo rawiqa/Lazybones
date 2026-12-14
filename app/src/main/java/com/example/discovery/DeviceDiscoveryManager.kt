@@ -87,6 +87,10 @@ class DeviceDiscoveryManager(
         if (!isValidIpv4(cleanIp)) {
             return Result.failure(IllegalArgumentException("Некорректный IPv4-адрес (пример: 192.168.1.45)"))
         }
+        if (NetworkLogic.isOwnAddress(cleanIp, networkProbe.localIpv4())) {
+            return Result.failure(IllegalStateException(NetworkLogic.ownAddressMessage(cleanIp)))
+        }
+
         // Честная проверка портов вместо добавления «фантомного» ТВ, которое потом молча не подключается
         val open = networkProbe.openPorts(cleanIp, TvPorts.DIAGNOSTIC)
         val chosen = platform?.takeIf { it != TvPlatform.UNKNOWN }

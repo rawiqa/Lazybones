@@ -73,6 +73,15 @@ class NetworkLogicTest {
     }
 
     @Test
+    fun ownAddress_isDetected() {
+        assertTrue(NetworkLogic.isOwnAddress("192.168.0.23", "192.168.0.23"))
+        assertTrue(NetworkLogic.isOwnAddress(" 192.168.0.23 ", "192.168.0.23"))
+        assertFalse(NetworkLogic.isOwnAddress("192.168.0.24", "192.168.0.23"))
+        assertFalse(NetworkLogic.isOwnAddress("192.168.0.23", null))
+        assertTrue(NetworkLogic.ownAddressMessage("192.168.0.23").contains("телефона"))
+    }
+
+    @Test
     fun failureMessage_wrongPlatformChosen() {
         val msg = NetworkLogic.manualProbeFailure("192.168.0.23", TvPlatform.LG_WEBOS, setOf(6466), null)
         assertTrue(msg.contains("Автоопределение"))

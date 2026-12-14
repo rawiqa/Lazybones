@@ -85,6 +85,12 @@ object NetworkLogic {
         )
     }
 
+    fun isOwnAddress(ip: String, phoneIp: String?): Boolean = phoneIp != null && ip.trim() == phoneIp
+
+    fun ownAddressMessage(ip: String): String =
+        "$ip: это IP-адрес самого телефона, а не телевизора. Адрес ТВ смотрите на самом ТВ: " +
+            "Настройки → Сеть и интернет → ваша сеть, или в списке устройств в роутере."
+
     /** Понятное объяснение, почему не вышло подключиться по IP. */
     fun manualProbeFailure(
         ip: String,
