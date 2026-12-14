@@ -1,6 +1,6 @@
 <div align="center">
 
-<img src="docs/cover.jpg" alt="Lazybones — Smart TV Remote для Android" />
+<img src="docs/banner.jpg" alt="Lazybones — универсальный Wi-Fi пульт для Android TV. Бесплатно и без рекламы" />
 
 # Lazybones
 ### Smart TV Remote для Android
