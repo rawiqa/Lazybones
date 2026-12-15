@@ -68,8 +68,10 @@ class WifiNetworkMonitor(context: Context) {
             val interfaces = NetworkInterface.getNetworkInterfaces() ?: return false
             for (iface in interfaces) {
                 if (!iface.isUp || iface.isLoopback) continue
+                if (NetworkLogic.isNonLanInterfaceName(iface.name)) continue
                 for (addr in iface.inetAddresses) {
-                    if (addr is Inet4Address && !addr.isLoopbackAddress && addr.isSiteLocalAddress) {
+                    // Без isSiteLocalAddress: роутеры с CGNAT выдают 100.64.x — это тоже локальная сеть.
+                    if (addr is Inet4Address && !addr.isLoopbackAddress) {
                         return true
                     }
                 }

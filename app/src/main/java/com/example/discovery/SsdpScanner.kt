@@ -10,6 +10,7 @@ import kotlinx.coroutines.withContext
 import okhttp3.OkHttpClient
 import okhttp3.Request
 import org.json.JSONObject
+import java.io.IOException
 import java.net.DatagramPacket
 import java.net.DatagramSocket
 import java.net.InetAddress
@@ -28,7 +29,7 @@ class SsdpScanner(
         .readTimeout(2, TimeUnit.SECONDS)
         .build()
 
-    suspend fun scan(timeoutMs: Long = 3500L): List<TvDevice> = withContext(Dispatchers.IO) {
+    suspend fun scan(timeoutMs: Long = 3500L, bindIp: String? = null): List<TvDevice> = withContext(Dispatchers.IO) {
         val foundLocations = linkedMapOf<String, SsdpHit>()
         val wifiManager = context.applicationContext.getSystemService(Context.WIFI_SERVICE) as? WifiManager
         val multicastLock = wifiManager?.createMulticastLock("LazybonesSsdpLock")?.apply {
@@ -37,11 +38,19 @@ class SsdpScanner(
 
         try {
             runCatching { multicastLock?.acquire() }
-            DatagramSocket().use { socket ->
+            // Привязываем сокет к Wi-Fi-интерфейсу: иначе multicast может уйти через мобильные данные.
+            val boundSocket = if (bindIp.isNullOrBlank()) {
+                DatagramSocket()
+            } else {
+                runCatching { DatagramSocket(InetSocketAddress(InetAddress.getByName(bindIp), 0)) }
+                    .getOrElse { DatagramSocket() }
+            }
+            boundSocket.use { socket ->
                 socket.soTimeout = 700
                 socket.broadcast = true
 
                 val group = InetAddress.getByName("239.255.255.250")
+                val broadcast = InetAddress.getByName("255.255.255.255")
                 val targets = listOf(
                     "urn:lge-com:service:webos-second-screen:1",
                     "urn:samsung.com:device:RemoteControlReceiver:1",
@@ -49,22 +58,38 @@ class SsdpScanner(
                     "ssdp:all"
                 )
 
-                for (st in targets) {
-                    val query = buildString {
-                        append("M-SEARCH * HTTP/1.1\r\n")
-                        append("HOST: 239.255.255.250:1900\r\n")
-                        append("MAN: \"ssdp:discover\"\r\n")
-                        append("MX: 2\r\n")
-                        append("ST: $st\r\n\r\n")
-                    }.toByteArray(Charsets.UTF_8)
-                    runCatching {
-                        socket.send(DatagramPacket(query, query.size, group, 1900))
+                // Пачка уходит и в multicast, и в ограниченный broadcast: на части роутеров
+                // IGMP snooping «съедает» multicast, а broadcast до ТВ доходит.
+                fun sendBurst() {
+                    for (st in targets) {
+                        val query = buildString {
+                            append("M-SEARCH * HTTP/1.1\r\n")
+                            append("HOST: 239.255.255.250:1900\r\n")
+                            append("MAN: \"ssdp:discover\"\r\n")
+                            append("MX: 2\r\n")
+                            append("ST: $st\r\n\r\n")
+                        }.toByteArray(Charsets.UTF_8)
+                        for (dest in listOf(group, broadcast)) {
+                            runCatching {
+                                socket.send(DatagramPacket(query, query.size, dest, 1900))
+                            }
+                        }
                     }
                 }
 
                 val deadline = System.currentTimeMillis() + timeoutMs
+                // UDP ненадёжен: повторяем пачку в середине окна, чтобы ТВ, дремавший в
+                // Wi-Fi power-save, успел ответить на второй.
+                val resendAt = System.currentTimeMillis() + timeoutMs / 2
+                var resent = false
+                sendBurst()
+
                 val buffer = ByteArray(4096)
                 while (System.currentTimeMillis() < deadline) {
+                    if (!resent && System.currentTimeMillis() >= resendAt) {
+                        resent = true
+                        sendBurst()
+                    }
                     try {
                         val packet = DatagramPacket(buffer, buffer.size)
                         socket.receive(packet)
@@ -82,6 +107,8 @@ class SsdpScanner(
                         }
                     } catch (_: SocketTimeoutException) {
                         // continue until deadline
+                    } catch (_: IOException) {
+                        // Android может вернуть PortUnreachableException (ICMP) — это не конец скана
                     }
                 }
             }

@@ -65,6 +65,7 @@ class LgWebOsAdapter(
     private var pointerSocketRequestId: String? = null
     private var isRegistered = false
     private var manualDisconnect = false
+    @Volatile private var socketGen = 0
 
     override suspend fun connect(device: TvDevice) {
         disconnect()
@@ -82,6 +83,10 @@ class LgWebOsAdapter(
             .url("$scheme://${device.ipAddress}:$port")
             .build()
 
+        // Поколение сокета: события старых (закрывающихся / отвалившихся) сокетов игнорируем,
+        // иначе они затирают состояние нового подключения и запускают цикл переподключений.
+        // Счётчик, а не сравнение ссылок: onFailure может прийти до присвоения ssapSocket.
+        val gen = ++socketGen
         ssapSocket = lanClient.newWebSocket(request, object : WebSocketListener() {
             override fun onOpen(webSocket: WebSocket, response: Response) {
                 sendRegister(webSocket, device.pairingToken)
@@ -96,7 +101,7 @@ class LgWebOsAdapter(
             }
 
             override fun onClosed(webSocket: WebSocket, code: Int, reason: String) {
-                if (!manualDisconnect) {
+                if (!manualDisconnect && gen == socketGen) {
                     scope.launch {
                         _events.emit(
                             AdapterEvent.Disconnected(
@@ -110,7 +115,7 @@ class LgWebOsAdapter(
             }
 
             override fun onFailure(webSocket: WebSocket, t: Throwable, response: Response?) {
-                if (manualDisconnect) return
+                if (manualDisconnect || gen != socketGen) return
                 if (fallbackOnFailure) {
                     openSsapSocket(device.copy(port = 3001), 3001, fallbackOnFailure = false)
                 } else {
@@ -341,6 +346,7 @@ class LgWebOsAdapter(
 
     override suspend fun disconnect() {
         manualDisconnect = true
+        socketGen++
         isRegistered = false
         runCatching { pointerSocket?.close(1000, "Disconnect") }
         runCatching { ssapSocket?.close(1000, "Disconnect") }

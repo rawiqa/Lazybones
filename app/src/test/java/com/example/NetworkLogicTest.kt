@@ -2,6 +2,7 @@ package com.example
 
 import com.example.core.model.TvPlatform
 import com.example.discovery.NetworkLogic
+import com.example.discovery.TvPorts
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNotNull
@@ -85,5 +86,38 @@ class NetworkLogicTest {
     fun failureMessage_wrongPlatformChosen() {
         val msg = NetworkLogic.manualProbeFailure("192.168.0.23", TvPlatform.LG_WEBOS, setOf(6466), null)
         assertTrue(msg.contains("Автоопределение"))
+    }
+
+    @Test
+    fun isNonLanInterfaceName_filtersCellularAndVpn() {
+        assertTrue(NetworkLogic.isNonLanInterfaceName("rmnet_data0"))
+        assertTrue(NetworkLogic.isNonLanInterfaceName("tun0"))
+        assertTrue(NetworkLogic.isNonLanInterfaceName("ccmni1"))
+        assertFalse(NetworkLogic.isNonLanInterfaceName("wlan0"))
+        assertFalse(NetworkLogic.isNonLanInterfaceName("eth0"))
+    }
+
+    @Test
+    fun isLanInterfaceName_detectsWifiAndEthernet() {
+        assertTrue(NetworkLogic.isLanInterfaceName("wlan0"))
+        assertTrue(NetworkLogic.isLanInterfaceName("swlan0"))
+        assertTrue(NetworkLogic.isLanInterfaceName("eth0"))
+        assertFalse(NetworkLogic.isLanInterfaceName("rmnet_data0"))
+        assertFalse(NetworkLogic.isLanInterfaceName("tun0"))
+    }
+
+    @Test
+    fun uniqueSubnets_dedupesBySlash24() {
+        assertEquals(
+            listOf("192.168.1", "10.0.0"),
+            NetworkLogic.uniqueSubnets(listOf("192.168.1.10", "192.168.1.20", "10.0.0.5", "bad"))
+        )
+    }
+
+    @Test
+    fun controlProbeOrder_coversSamePortsAsControl() {
+        assertEquals(TvPorts.CONTROL.toSet(), TvPorts.CONTROL_PROBE_ORDER.toSet())
+        // Первым идёт основной порт каждой платформы: так «спящий» ТВ отвечает на первом же подключении
+        assertEquals(listOf(6466, 8002, 3000), TvPorts.CONTROL_PROBE_ORDER.take(3))
     }
 }

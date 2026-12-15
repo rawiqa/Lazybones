@@ -38,6 +38,8 @@ import com.example.ui.screens.HomeScreen
 import com.example.ui.screens.SettingsScreen
 import com.example.ui.screens.TouchpadScreen
 import com.example.ui.theme.LazybonesTheme
+import kotlinx.coroutines.Job
+import kotlinx.coroutines.launch
 
 object NavRoutes {
     const val ROUTE_HOME = "home"
@@ -92,23 +94,32 @@ fun LazybonesRoot(openRemoteSignal: Int = 0, viewModel: RemoteViewModel = viewMo
     val snackbarHostState = remember { SnackbarHostState() }
 
     LaunchedEffect(Unit) {
+        var snackbarJob: Job? = null
         viewModel.uiMessages.collect { message ->
+            if (snackbarHostState.currentSnackbarData?.visuals?.message == message) {
+                return@collect
+            }
+            snackbarJob?.cancel()
+            snackbarHostState.currentSnackbarData?.dismiss()
             val long = message.length > 120
-            snackbarHostState.showSnackbar(
-                message = message,
-                withDismissAction = long,
-                duration = if (long) SnackbarDuration.Indefinite else SnackbarDuration.Short
-            )
+            snackbarJob = launch {
+                snackbarHostState.showSnackbar(
+                    message = message,
+                    withDismissAction = long,
+                    duration = if (long) SnackbarDuration.Indefinite else SnackbarDuration.Short
+                )
+            }
         }
     }
 
-    // Automatically open control mode after connecting from Discovery screen
+    // Automatically dismiss stale notices and open control mode after connecting
     LaunchedEffect(connectionState) {
-        if (connectionState is ConnectionState.Connected &&
-            navController.currentDestination?.route == NavRoutes.ROUTE_DISCOVERY
-        ) {
-            navController.navigate(NavRoutes.ROUTE_CONTROL) {
-                popUpTo(NavRoutes.ROUTE_HOME)
+        if (connectionState is ConnectionState.Connected) {
+            snackbarHostState.currentSnackbarData?.dismiss()
+            if (navController.currentDestination?.route == NavRoutes.ROUTE_DISCOVERY) {
+                navController.navigate(NavRoutes.ROUTE_CONTROL) {
+                    popUpTo(NavRoutes.ROUTE_HOME)
+                }
             }
         }
     }

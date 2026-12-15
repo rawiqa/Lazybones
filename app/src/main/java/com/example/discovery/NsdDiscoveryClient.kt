@@ -23,34 +23,35 @@ class NsdDiscoveryClient(context: Context) {
 
     fun discoverServices(): Flow<TvDevice> = callbackFlow {
         val serviceTypes = listOf(
-            "_androidtvremote2._tcp.",
-            "_androidtvremote._tcp.",
-            "_googlecast._tcp."
+            "_androidtvremote2._tcp." to TvPlatform.ANDROID_TV,
+            "_androidtvremote._tcp." to TvPlatform.ANDROID_TV,
+            "_googlecast._tcp." to TvPlatform.ANDROID_TV,
+            "_lgapp._tcp." to TvPlatform.LG_WEBOS
         )
         val listeners = mutableListOf<NsdManager.DiscoveryListener>()
 
         // NsdManager до Android 14 умеет разрешать только одну службу за раз: параллельные вызовы
         // молча падают с FAILURE_ALREADY_ACTIVE. Поэтому найденные службы обрабатываем строго по очереди.
-        val queue = Channel<Pair<String, NsdServiceInfo>>(Channel.UNLIMITED)
+        val queue = Channel<Triple<String, TvPlatform, NsdServiceInfo>>(Channel.UNLIMITED)
 
         launch {
-            for ((serviceType, info) in queue) {
+            for ((serviceType, platform, info) in queue) {
                 var resolved: NsdServiceInfo? = null
                 for (attempt in 0 until 3) {
                     resolved = resolveOnce(info)
                     if (resolved != null) break
                     delay(250L)
                 }
-                resolved?.let { toDevice(serviceType, it) }?.let { trySend(it) }
+                resolved?.let { toDevice(serviceType, platform, it) }?.let { trySend(it) }
             }
         }
 
-        for (serviceType in serviceTypes) {
+        for ((serviceType, platform) in serviceTypes) {
             val listener = object : NsdManager.DiscoveryListener {
                 override fun onDiscoveryStarted(regType: String) = Unit
 
                 override fun onServiceFound(serviceInfo: NsdServiceInfo) {
-                    queue.trySend(serviceType to serviceInfo)
+                    queue.trySend(Triple(serviceType, platform, serviceInfo))
                 }
 
                 override fun onServiceLost(serviceInfo: NsdServiceInfo) = Unit
@@ -93,7 +94,7 @@ class NsdDiscoveryClient(context: Context) {
         }
 
     @Suppress("DEPRECATION")
-    private fun toDevice(serviceType: String, resolved: NsdServiceInfo): TvDevice? {
+    private fun toDevice(serviceType: String, platform: TvPlatform, resolved: NsdServiceInfo): TvDevice? {
         val host = resolved.host ?: return null
         val ip = (host as? Inet4Address)?.hostAddress ?: host.hostAddress ?: return null
         if (ip.startsWith("127.") || ip.contains(":")) return null
@@ -101,20 +102,27 @@ class NsdDiscoveryClient(context: Context) {
         val attrs = resolved.attributes
         val friendly = attrs["fn"]?.toString(Charsets.UTF_8) ?: resolved.serviceName
         val model = attrs["md"]?.toString(Charsets.UTF_8).orEmpty()
-        val port = if (serviceType.contains("androidtvremote2")) {
-            if (resolved.port > 0) resolved.port else 6466
-        } else {
-            6466
+        val port = when {
+            platform == TvPlatform.ANDROID_TV && serviceType.contains("androidtvremote2") && resolved.port > 0 ->
+                resolved.port
+            platform == TvPlatform.ANDROID_TV -> 6466
+            resolved.port > 0 -> resolved.port
+            else -> platform.defaultPort
+        }
+        val defaultManufacturer = when (platform) {
+            TvPlatform.LG_WEBOS -> "LG Electronics"
+            TvPlatform.SAMSUNG_TIZEN -> "Samsung"
+            else -> "Google / Android TV"
         }
 
         return TvDevice(
-            id = "ANDROID_TV_$ip",
-            name = friendly.ifBlank { "Android TV ($ip)" },
-            manufacturer = if (model.isNotBlank()) model else "Google / Android TV",
+            id = "${platform.name}_$ip",
+            name = friendly.ifBlank { "${platform.displayName} ($ip)" },
+            manufacturer = if (model.isNotBlank()) model else defaultManufacturer,
             modelName = model,
             ipAddress = ip,
             port = port,
-            platform = TvPlatform.ANDROID_TV,
+            platform = platform,
             discoverySource = DiscoverySource.MDNS
         )
     }

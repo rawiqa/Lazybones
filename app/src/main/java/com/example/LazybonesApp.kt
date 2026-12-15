@@ -12,6 +12,7 @@ import com.example.protocols.TvAdapterFactory
 import com.example.security.AndroidKeystoreKeys
 import com.example.security.CertificatePinStore
 import com.example.security.SharedPrefsPinStorage
+import com.example.sensors.IrBlasterController
 import com.example.sensors.VoiceInputHelper
 import com.example.storage.LazybonesDatabase
 import com.example.storage.SettingsDataStore
@@ -37,6 +38,8 @@ class LazybonesApp : Application() {
         private set
     lateinit var voiceInputHelper: VoiceInputHelper
         private set
+    lateinit var irBlasterController: IrBlasterController
+        private set
 
     override fun onCreate() {
         super.onCreate()
@@ -56,13 +59,16 @@ class LazybonesApp : Application() {
         val nsdClient = NsdDiscoveryClient(this)
         discoveryManager = DeviceDiscoveryManager(nsdClient, ssdpScanner, wifiMonitor)
 
+        irBlasterController = IrBlasterController(this)
+
         val keyStore = AndroidTvKeyStore(this, secretCipher)
         val adapterFactory = TvAdapterFactory(this, httpClient, keyStore, pinStore)
         connectionManager = TvConnectionManager(
             adapterFactory = adapterFactory,
             tvRepository = tvRepository,
             settingsDataStore = settingsDataStore,
-            wifiMonitor = wifiMonitor
+            wifiMonitor = wifiMonitor,
+            irBlaster = irBlasterController
         )
 
         feedbackManager = FeedbackManager(this)

@@ -1,0 +1,89 @@
+package com.example
+
+import com.example.core.model.TvPlatform
+import com.example.discovery.NetworkLogic
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
+import org.junit.Assert.assertNotNull
+import org.junit.Assert.assertNull
+import org.junit.Assert.assertTrue
+import org.junit.Test
+
+class NetworkLogicTest {
+
+    @Test
+    fun platformForPorts_detectsByOpenPorts() {
+        assertEquals(TvPlatform.ANDROID_TV, NetworkLogic.platformForPorts(setOf(6467)))
+        assertEquals(TvPlatform.ANDROID_TV, NetworkLogic.platformForPorts(setOf(6466, 8009)))
+        assertEquals(TvPlatform.SAMSUNG_TIZEN, NetworkLogic.platformForPorts(setOf(8002)))
+        assertEquals(TvPlatform.LG_WEBOS, NetworkLogic.platformForPorts(setOf(3000)))
+        assertNull(NetworkLogic.platformForPorts(emptySet()))
+        // ADB и Cast сами по себе не дают управлять пультом
+        assertNull(NetworkLogic.platformForPorts(setOf(5555, 8008, 8009)))
+    }
+
+    @Test
+    fun tvFromPorts_buildsDevice() {
+        val tv = NetworkLogic.tvFromPorts("192.168.0.23", setOf(6466, 6467))
+        assertNotNull(tv)
+        assertEquals(6466, tv!!.port)
+        assertEquals(TvPlatform.ANDROID_TV, tv.platform)
+        assertEquals("192.168.0.23", tv.ipAddress)
+        assertNull(NetworkLogic.tvFromPorts("192.168.0.9", setOf(5555)))
+        assertEquals(8001, NetworkLogic.tvFromPorts("10.0.0.5", setOf(8001))!!.port)
+    }
+
+    @Test
+    fun subnetHosts_excludesPhoneAndCovers254() {
+        val hosts = NetworkLogic.subnetHosts("192.168.0.50")
+        assertEquals(253, hosts.size)
+        assertFalse("192.168.0.50" in hosts)
+        assertTrue("192.168.0.23" in hosts)
+        assertTrue("192.168.0.1" in hosts && "192.168.0.254" in hosts)
+        assertTrue(NetworkLogic.subnetHosts("not-an-ip").isEmpty())
+    }
+
+    @Test
+    fun sameSubnet24() {
+        assertTrue(NetworkLogic.sameSubnet24("192.168.0.5", "192.168.0.23"))
+        assertFalse(NetworkLogic.sameSubnet24("192.168.1.5", "192.168.0.23"))
+        assertFalse(NetworkLogic.sameSubnet24("bad", "192.168.0.23"))
+    }
+
+    @Test
+    fun failureMessage_noPorts_mentionsRealCauses() {
+        val msg = NetworkLogic.manualProbeFailure("192.168.0.23", TvPlatform.ANDROID_TV, emptySet(), "192.168.0.50")
+        assertTrue(msg.contains("не отвечает"))
+        assertTrue(msg.contains("изоляци"))
+        assertFalse(msg.contains("разных подсетях"))
+    }
+
+    @Test
+    fun failureMessage_differentSubnet_isReported() {
+        val msg = NetworkLogic.manualProbeFailure("192.168.0.23", null, emptySet(), "192.168.1.50")
+        assertTrue(msg.contains("разных подсетях"))
+    }
+
+    @Test
+    fun failureMessage_androidWithoutRemoteService_isExplained() {
+        val msg = NetworkLogic.manualProbeFailure("192.168.0.23", TvPlatform.ANDROID_TV, setOf(5555, 8009), "192.168.0.50")
+        assertTrue(msg.contains("5555 (ADB)"))
+        assertTrue(msg.contains("8009 (Google Cast)"))
+        assertTrue(msg.contains("6466/6467"))
+    }
+
+    @Test
+    fun ownAddress_isDetected() {
+        assertTrue(NetworkLogic.isOwnAddress("192.168.0.23", "192.168.0.23"))
+        assertTrue(NetworkLogic.isOwnAddress(" 192.168.0.23 ", "192.168.0.23"))
+        assertFalse(NetworkLogic.isOwnAddress("192.168.0.24", "192.168.0.23"))
+        assertFalse(NetworkLogic.isOwnAddress("192.168.0.23", null))
+        assertTrue(NetworkLogic.ownAddressMessage("192.168.0.23").contains("телефона"))
+    }
+
+    @Test
+    fun failureMessage_wrongPlatformChosen() {
+        val msg = NetworkLogic.manualProbeFailure("192.168.0.23", TvPlatform.LG_WEBOS, setOf(6466), null)
+        assertTrue(msg.contains("Автоопределение"))
+    }
+}

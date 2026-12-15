@@ -27,6 +27,10 @@ object TvPorts {
 
     val CONTROL: List<Int> = ANDROID_TV + SAMSUNG + LG
     val DIAGNOSTIC: List<Int> = CONTROL + ADB + CAST
+
+    /** CONTROL в порядке быстрого опроса: сначала основной порт каждой платформы,
+     *  чтобы «спящий» ТВ с Wi-Fi power-save находился по первому же SYN-ACK. */
+    val CONTROL_PROBE_ORDER: List<Int> = listOf(6466, 8002, 3000, 6467, 8001, 3001)
 }
 
 data class PortScanResult(val ip: String, val openPorts: Set<Int>)
@@ -54,6 +58,22 @@ object NetworkLogic {
         return "${p[0]}.${p[1]}.${p[2]}"
     }
 
+    /** Интерфейсы, через которые ТВ в локальной сети не виден: сотовая связь и VPN. */
+    fun isNonLanInterfaceName(name: String): Boolean {
+        val n = name.lowercase()
+        return n.startsWith("rmnet") || n.startsWith("ccmni") || n.startsWith("ccemni") ||
+            n.startsWith("usb") || n.startsWith("wwan") ||
+            n.startsWith("tun") || n.startsWith("tap") || n.startsWith("ppp") ||
+            n.startsWith("wg") || n.startsWith("ipsec")
+    }
+
+    /** Wi-Fi / Ethernet интерфейсы — их адреса подходят для поиска ТВ в локальной сети. */
+    fun isLanInterfaceName(name: String): Boolean {
+        val n = name.lowercase()
+        return n.startsWith("wlan") || n.startsWith("swlan") || n.startsWith("ap") ||
+            n.startsWith("eth")
+    }
+
     fun sameSubnet24(a: String, b: String): Boolean {
         val x = subnet24(a) ?: return false
         return x == subnet24(b)
@@ -65,6 +85,9 @@ object NetworkLogic {
         val self = phoneIp.substringAfterLast('.').toIntOrNull()
         return (1..254).filter { it != self }.map { "$net.$it" }
     }
+
+    /** Уникальные /24 из списка IP: телефон с несколькими интерфейсами опрашивается по всем своим подсетям. */
+    fun uniqueSubnets(ips: List<String>): List<String> = ips.mapNotNull { subnet24(it) }.distinct()
 
     fun tvFromPorts(ip: String, open: Set<Int>): TvDevice? {
         val platform = platformForPorts(open) ?: return null
@@ -144,12 +167,14 @@ class NetworkProbe {
             }
         }
 
-    /** Запасной поиск: опрашиваем все адреса /24 вокруг телефона. Работает, даже если multicast заблокирован. */
+    /** Запасной поиск: опрашиваем все адреса /24 вокруг телефона. Работает, даже если multicast заблокирован.
+     *  Найденные ТВ сразу отдаются в [onDevice] — карточка появляется, не дожидаясь конца прохода. */
     suspend fun scanSubnet(
         phoneIp: String,
-        ports: List<Int> = TvPorts.CONTROL,
-        timeoutMs: Int = 450,
-        concurrency: Int = 96
+        ports: List<Int> = TvPorts.CONTROL_PROBE_ORDER,
+        timeoutMs: Int = 700,
+        concurrency: Int = 64,
+        onDevice: (TvDevice) -> Unit = {}
     ): List<TvDevice> = withContext(Dispatchers.IO) {
         val gate = Semaphore(concurrency)
         coroutineScope {
@@ -159,25 +184,36 @@ class NetworkProbe {
                     for (port in ports) {
                         if (gate.withPermit { isOpen(host, port, timeoutMs) }) open += port
                     }
-                    NetworkLogic.tvFromPorts(host, open)
+                    val device = NetworkLogic.tvFromPorts(host, open)
+                    if (device != null) onDevice(device)
+                    device
                 }
             }.awaitAll().filterNotNull()
         }
     }
 
-    /** IPv4-адрес телефона в локальной сети (Wi-Fi), если есть. */
-    fun localIpv4(): String? = runCatching {
+    /** Все IPv4-адреса телефона в локальных сетях (Wi-Fi / Ethernet первыми).
+     *  Пока доступен хотя бы один адрес, подсеть вокруг него можно опрашивать. */
+    fun localIpv4s(): List<String> = runCatching {
         val candidates = mutableListOf<Pair<String, String>>()
-        for (iface in NetworkInterface.getNetworkInterfaces() ?: return null) {
+        for (iface in NetworkInterface.getNetworkInterfaces() ?: return emptyList()) {
             if (!iface.isUp || iface.isLoopback) continue
+            if (NetworkLogic.isNonLanInterfaceName(iface.name)) continue
             for (addr in iface.inetAddresses) {
-                if (addr is Inet4Address && addr.isSiteLocalAddress) {
+                // Не ограничиваемся site-local (192.168.x): роутеры с CGNAT выдают 100.64.x,
+                // и такой адрес тоже подходит для поиска ТВ в той же /24.
+                if (addr is Inet4Address && !addr.isLoopbackAddress) {
                     candidates += iface.name to (addr.hostAddress ?: continue)
                 }
             }
         }
-        (candidates.firstOrNull { it.first.startsWith("wlan") } ?: candidates.firstOrNull())?.second
-    }.getOrNull()
+        val lanFirst = candidates.filter { NetworkLogic.isLanInterfaceName(it.first) } +
+            candidates.filterNot { NetworkLogic.isLanInterfaceName(it.first) }
+        lanFirst.map { it.second }.distinct()
+    }.getOrDefault(emptyList())
+
+    /** IPv4-адрес телефона в локальной сети (Wi-Fi), если есть. */
+    fun localIpv4(): String? = localIpv4s().firstOrNull()
 
     private fun isOpen(ip: String, port: Int, timeoutMs: Int): Boolean =
         runCatching {

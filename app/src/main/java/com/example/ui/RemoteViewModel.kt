@@ -13,6 +13,7 @@ import com.example.core.touchpad.TouchpadEngine
 import com.example.core.model.TvDevice
 import com.example.core.model.TvPlatform
 import com.example.sensors.VoiceRecognitionState
+import kotlinx.coroutines.channels.BufferOverflow
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableSharedFlow
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -60,7 +61,10 @@ class RemoteViewModel(application: Application) : AndroidViewModel(application) 
     private val _touchpadPointerMode = MutableStateFlow(TouchpadPointerMode.HARDWARE_CURSOR)
     val touchpadPointerMode: StateFlow<TouchpadPointerMode> = _touchpadPointerMode.asStateFlow()
 
-    private val _uiMessages = MutableSharedFlow<String>(extraBufferCapacity = 16)
+    private val _uiMessages = MutableSharedFlow<String>(
+        extraBufferCapacity = 1,
+        onBufferOverflow = BufferOverflow.DROP_OLDEST
+    )
     val uiMessages = _uiMessages.asSharedFlow()
 
     private val _showTextInputSheet = MutableStateFlow(false)

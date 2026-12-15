@@ -64,6 +64,7 @@ class SamsungTizenAdapter(
     private var socket: WebSocket? = null
     private var isConnected = false
     private var manualDisconnect = false
+    @Volatile private var socketGen = 0
 
     private var cursorX = 960f
     private var cursorY = 540f
@@ -84,6 +85,7 @@ class SamsungTizenAdapter(
         val url = "$scheme://${device.ipAddress}:$port/api/v2/channels/samsung.remote.control?name=$encodedName$tokenParam"
 
         val request = Request.Builder().url(url).build()
+        val gen = ++socketGen
         socket = lanClient.newWebSocket(request, object : WebSocketListener() {
             override fun onOpen(webSocket: WebSocket, response: Response) {
                 if (device.pairingToken.isNullOrBlank() && useTls) {
@@ -108,7 +110,7 @@ class SamsungTizenAdapter(
             }
 
             override fun onClosed(webSocket: WebSocket, code: Int, reason: String) {
-                if (!manualDisconnect) {
+                if (!manualDisconnect && gen == socketGen) {
                     isConnected = false
                     scope.launch {
                         _events.emit(
@@ -123,7 +125,7 @@ class SamsungTizenAdapter(
             }
 
             override fun onFailure(webSocket: WebSocket, t: Throwable, response: Response?) {
-                if (manualDisconnect) return
+                if (manualDisconnect || gen != socketGen) return
                 isConnected = false
                 scope.launch {
                     _events.emit(
@@ -294,6 +296,7 @@ class SamsungTizenAdapter(
 
     override suspend fun disconnect() {
         manualDisconnect = true
+        socketGen++
         isConnected = false
         runCatching { socket?.close(1000, "Disconnect") }
         socket = null
