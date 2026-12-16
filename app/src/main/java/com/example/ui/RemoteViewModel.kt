@@ -13,6 +13,8 @@ import com.example.core.touchpad.TouchpadEngine
 import com.example.core.model.TvDevice
 import com.example.core.model.TvPlatform
 import com.example.sensors.VoiceRecognitionState
+import com.example.update.ReleaseInfo
+import com.example.update.UpdateState
 import kotlinx.coroutines.channels.BufferOverflow
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableSharedFlow
@@ -21,6 +23,7 @@ import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asSharedFlow
 import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.launch
 
@@ -33,6 +36,7 @@ class RemoteViewModel(application: Application) : AndroidViewModel(application) 
     private val settingsStore = app.settingsDataStore
     private val feedbackManager = app.feedbackManager
     private val voiceHelper = app.voiceInputHelper
+    private val updateManager = app.updateManager
 
     val connectionState: StateFlow<ConnectionState> = connectionManager.connectionState
     val discoveredDevices: StateFlow<List<TvDevice>> = discoveryManager.discoveredDevices
@@ -51,6 +55,26 @@ class RemoteViewModel(application: Application) : AndroidViewModel(application) 
         started = SharingStarted.WhileSubscribed(5000),
         initialValue = AppSettings()
     )
+
+    val scanLog: StateFlow<List<String>> = discoveryManager.scanLog
+
+    val updateState: StateFlow<UpdateState> = updateManager.state
+    /** Версия, для которой человек нажал «Позже»: диалог по ней больше не показываем. */
+    private val _dismissedUpdate = MutableStateFlow<String?>(null)
+    val dismissedUpdate: StateFlow<String?> = _dismissedUpdate.asStateFlow()
+
+    fun checkForUpdates() {
+        _dismissedUpdate.value = null
+        updateManager.check(auto = false)
+    }
+    fun downloadUpdate(info: ReleaseInfo) {
+        _dismissedUpdate.value = null
+        updateManager.download(info)
+    }
+    fun dismissUpdate(version: String) { _dismissedUpdate.value = version }
+    fun canInstallUpdates(): Boolean = updateManager.canInstall()
+    fun unknownSourcesIntent() = updateManager.unknownSourcesIntent()
+    fun installIntent(file: java.io.File) = updateManager.installIntent(file)
 
     val voiceState: StateFlow<VoiceRecognitionState> = voiceHelper.state
     val isVoiceAvailable: Boolean get() = voiceHelper.isAvailable
@@ -76,6 +100,10 @@ class RemoteViewModel(application: Application) : AndroidViewModel(application) 
     private val touchpadEngine = TouchpadEngine()
 
     init {
+        viewModelScope.launch {
+            val auto = settingsStore.settings.first().autoCheckUpdates
+            if (auto) updateManager.check(auto = true)
+        }
         viewModelScope.launch {
             connectionManager.notices.collect { _uiMessages.emit(it) }
         }

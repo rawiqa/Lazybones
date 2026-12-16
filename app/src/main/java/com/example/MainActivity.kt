@@ -36,6 +36,9 @@ import com.example.ui.screens.ClassicRemoteScreen
 import com.example.ui.screens.DiscoveryScreen
 import com.example.ui.screens.HomeScreen
 import com.example.ui.screens.SettingsScreen
+import com.example.ui.components.UpdateDialog
+import com.example.update.UpdateState
+import android.widget.Toast
 import com.example.ui.screens.TouchpadScreen
 import com.example.ui.theme.LazybonesTheme
 import kotlinx.coroutines.Job
@@ -87,6 +90,26 @@ fun LazybonesRoot(openRemoteSignal: Int = 0, viewModel: RemoteViewModel = viewMo
     val activeMode by viewModel.activeMode.collectAsStateWithLifecycle()
     val touchpadPointerMode by viewModel.touchpadPointerMode.collectAsStateWithLifecycle()
     val showTextSheet by viewModel.showTextInputSheet.collectAsStateWithLifecycle()
+    val updateState by viewModel.updateState.collectAsStateWithLifecycle()
+    val dismissedUpdate by viewModel.dismissedUpdate.collectAsStateWithLifecycle()
+    val scanLog by viewModel.scanLog.collectAsStateWithLifecycle()
+    val appContext = androidx.compose.ui.platform.LocalContext.current
+    val installUpdate: (java.io.File) -> Unit = { file ->
+        runCatching {
+            if (viewModel.canInstallUpdates()) {
+                appContext.startActivity(viewModel.installIntent(file))
+            } else {
+                appContext.startActivity(viewModel.unknownSourcesIntent())
+                Toast.makeText(
+                    appContext,
+                    "Разрешите установку из Lazybones, вернитесь назад и нажмите «Установить» ещё раз",
+                    Toast.LENGTH_LONG
+                ).show()
+            }
+        }.onFailure {
+            Toast.makeText(appContext, "Не удалось открыть установщик: ${it.message}", Toast.LENGTH_LONG).show()
+        }
+    }
     val showVoiceDialog by viewModel.showVoiceDialog.collectAsStateWithLifecycle()
     val voiceState by viewModel.voiceState.collectAsStateWithLifecycle()
 
@@ -167,6 +190,7 @@ fun LazybonesRoot(openRemoteSignal: Int = 0, viewModel: RemoteViewModel = viewMo
                         discoveredDevices = discoveredDevices,
                         isScanning = isScanning,
                         scanMessage = scanMessage,
+                        scanLog = scanLog,
                         connectionState = connectionState,
                         onStartScan = { viewModel.startDiscovery() },
                         onConnectDevice = { device ->
@@ -220,6 +244,10 @@ fun LazybonesRoot(openRemoteSignal: Int = 0, viewModel: RemoteViewModel = viewMo
                         onUpdateSettings = { viewModel.updateSettings(it) },
                         onDeleteSavedTv = { viewModel.removeSavedTv(it) },
                         onResetSettings = { viewModel.resetAllSettings() },
+                        updateState = updateState,
+                        onCheckUpdates = { viewModel.checkForUpdates() },
+                        onDownloadUpdate = { viewModel.downloadUpdate(it) },
+                        onInstallUpdate = installUpdate,
                         onBack = { navController.popBackStack() }
                     )
                 }
@@ -247,6 +275,22 @@ fun LazybonesRoot(openRemoteSignal: Int = 0, viewModel: RemoteViewModel = viewMo
                 state = pairing,
                 onSubmitPin = { viewModel.submitPairingPin(it) },
                 onCancel = { viewModel.disconnect() }
+            )
+        }
+
+        val shownUpdateVersion = when (val u = updateState) {
+            is UpdateState.Available -> u.info.version
+            is UpdateState.Downloading -> u.info.version
+            is UpdateState.Ready -> u.info.version
+            else -> null
+        }
+        if (shownUpdateVersion != null && shownUpdateVersion != dismissedUpdate) {
+            UpdateDialog(
+                state = updateState,
+                currentVersion = BuildConfig.VERSION_NAME,
+                onDownload = { viewModel.downloadUpdate(it) },
+                onInstall = installUpdate,
+                onLater = { viewModel.dismissUpdate(it) }
             )
         }
 

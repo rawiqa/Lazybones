@@ -7,5 +7,7 @@ data class AppSettings(
     val touchpadInvertDirection: Boolean = false,
     val hapticEnabled: Boolean = true,
     val soundEffectsEnabled: Boolean = false,
-    val darkThemeEnabled: Boolean = true
+    val darkThemeEnabled: Boolean = true,
+    /** Раз в сутки спрашивать у GitHub, не вышла ли новая версия. */
+    val autoCheckUpdates: Boolean = true
 )

@@ -17,6 +17,7 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.lazy.LazyColumn
@@ -46,6 +47,14 @@ import androidx.core.content.ContextCompat
 import com.example.BuildConfig
 import com.example.core.model.AppSettings
 import com.example.core.model.TvDevice
+import com.example.update.ReleaseInfo
+import com.example.update.UpdateState
+import com.example.ui.components.formatMb
+import androidx.compose.material.icons.filled.Email
+import androidx.compose.material.icons.automirrored.filled.Send
+import androidx.compose.material.icons.filled.SystemUpdate
+import androidx.compose.ui.res.painterResource
+import com.example.R
 
 @Composable
 fun SettingsScreen(
@@ -54,6 +63,10 @@ fun SettingsScreen(
     onUpdateSettings: ((AppSettings) -> AppSettings) -> Unit,
     onDeleteSavedTv: (String) -> Unit,
     onResetSettings: () -> Unit,
+    updateState: UpdateState,
+    onCheckUpdates: () -> Unit,
+    onDownloadUpdate: (ReleaseInfo) -> Unit,
+    onInstallUpdate: (java.io.File) -> Unit,
     onBack: () -> Unit,
     modifier: Modifier = Modifier
 ) {
@@ -190,6 +203,51 @@ fun SettingsScreen(
                 }
             }
 
+            // Updates
+            item {
+                SettingsSectionCard(title = "ОБНОВЛЕНИЯ") {
+                    SettingsSwitchRow(
+                        title = "Проверять обновления",
+                        subtitle = "Раз в сутки спрашивать у GitHub, не вышла ли новая версия. Больше приложение никуда не обращается.",
+                        checked = settings.autoCheckUpdates,
+                        testTag = "settings_auto_updates",
+                        onCheckedChange = { v -> onUpdateSettings { it.copy(autoCheckUpdates = v) } }
+                    )
+                    val status = when (updateState) {
+                        UpdateState.Idle -> "Установлена версия ${BuildConfig.VERSION_NAME}"
+                        UpdateState.Checking -> "Проверяю…"
+                        UpdateState.UpToDate -> "У вас последняя версия ${BuildConfig.VERSION_NAME}"
+                        is UpdateState.Available -> "Доступна версия ${updateState.info.version} (${formatMb(updateState.info.sizeBytes)})"
+                        is UpdateState.Downloading -> "Скачано ${formatMb(updateState.done)} из ${formatMb(updateState.total)}"
+                        is UpdateState.Ready -> "Версия ${updateState.info.version} скачана, можно ставить"
+                        is UpdateState.Error -> updateState.message
+                    }
+                    Text(status, style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                    OutlinedButton(
+                        onClick = {
+                            when (updateState) {
+                                is UpdateState.Available -> onDownloadUpdate(updateState.info)
+                                is UpdateState.Ready -> onInstallUpdate(updateState.file)
+                                is UpdateState.Downloading, UpdateState.Checking -> Unit
+                                else -> onCheckUpdates()
+                            }
+                        },
+                        enabled = updateState !is UpdateState.Checking && updateState !is UpdateState.Downloading,
+                        modifier = Modifier.fillMaxWidth().testTag("settings_check_updates")
+                    ) {
+                        Icon(Icons.Default.SystemUpdate, contentDescription = null)
+                        Spacer(Modifier.width(8.dp))
+                        Text(
+                            when (updateState) {
+                                is UpdateState.Available -> "Скачать обновление"
+                                is UpdateState.Ready -> "Установить обновление"
+                                else -> "Проверить обновления"
+                            }
+                        )
+                    }
+                }
+            }
+
             // Permissions
             item {
                 SettingsSectionCard(title = "РАЗРЕШЕНИЯ") {
@@ -248,6 +306,39 @@ fun SettingsScreen(
                         style = MaterialTheme.typography.bodyMedium,
                         color = MaterialTheme.colorScheme.onSurfaceVariant
                     )
+                    Spacer(Modifier.height(4.dp))
+                    Text("Ссылки и связь с автором", style = MaterialTheme.typography.titleSmall)
+                    fun open(intent: Intent) {
+                        runCatching { context.startActivity(intent) }
+                    }
+                    OutlinedButton(
+                        onClick = { open(Intent(Intent.ACTION_VIEW, Uri.parse("https://github.com/rawiqa/Lazybones"))) },
+                        modifier = Modifier.fillMaxWidth().testTag("about_github")
+                    ) {
+                        Icon(painterResource(R.drawable.ic_github), contentDescription = null, modifier = Modifier.size(20.dp))
+                        Spacer(Modifier.width(10.dp))
+                        Text("GitHub: rawiqa/Lazybones")
+                    }
+                    OutlinedButton(
+                        onClick = { open(Intent(Intent.ACTION_VIEW, Uri.parse("https://t.me/rawiqa"))) },
+                        modifier = Modifier.fillMaxWidth().testTag("about_telegram")
+                    ) {
+                        Icon(Icons.AutoMirrored.Filled.Send, contentDescription = null, modifier = Modifier.size(20.dp))
+                        Spacer(Modifier.width(10.dp))
+                        Text("Telegram: @rawiqa")
+                    }
+                    OutlinedButton(
+                        onClick = {
+                            open(Intent(Intent.ACTION_SENDTO, Uri.parse("mailto:rawiqa@gmail.com")).apply {
+                                putExtra(Intent.EXTRA_SUBJECT, "Lazybones ${BuildConfig.VERSION_NAME}")
+                            })
+                        },
+                        modifier = Modifier.fillMaxWidth().testTag("about_email")
+                    ) {
+                        Icon(Icons.Default.Email, contentDescription = null, modifier = Modifier.size(20.dp))
+                        Spacer(Modifier.width(10.dp))
+                        Text("rawiqa@gmail.com")
+                    }
                     Spacer(Modifier.height(4.dp))
                     Text("Возможности", style = MaterialTheme.typography.titleSmall)
                     Text(

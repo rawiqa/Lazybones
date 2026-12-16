@@ -17,6 +17,7 @@ import com.example.sensors.VoiceInputHelper
 import com.example.storage.LazybonesDatabase
 import com.example.storage.SettingsDataStore
 import com.example.storage.TvRepository
+import com.example.update.UpdateManager
 import okhttp3.OkHttpClient
 import java.util.concurrent.TimeUnit
 
@@ -39,6 +40,8 @@ class LazybonesApp : Application() {
     lateinit var voiceInputHelper: VoiceInputHelper
         private set
     lateinit var irBlasterController: IrBlasterController
+        private set
+    lateinit var updateManager: UpdateManager
         private set
 
     override fun onCreate() {
@@ -71,6 +74,7 @@ class LazybonesApp : Application() {
             irBlaster = irBlasterController
         )
 
+        updateManager = UpdateManager(this, httpClient, BuildConfig.VERSION_NAME, BuildConfig.VERSION_CODE.toLong())
         feedbackManager = FeedbackManager(this)
         voiceInputHelper = VoiceInputHelper(this)
     }

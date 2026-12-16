@@ -71,6 +71,7 @@ fun DiscoveryScreen(
     discoveredDevices: List<TvDevice>,
     isScanning: Boolean,
     scanMessage: String?,
+    scanLog: List<String>,
     connectionState: ConnectionState,
     onStartScan: () -> Unit,
     onConnectDevice: (TvDevice) -> Unit,
@@ -198,6 +199,8 @@ fun DiscoveryScreen(
                     )
                 }
             }
+
+            DiagnosticsCard(scanLog)
 
             LazyColumn(
                 modifier = Modifier.weight(1f),
@@ -404,4 +407,45 @@ private fun ManualIpDialog(
             TextButton(onClick = onDismiss) { Text("Отмена") }
         }
     )
+}
+
+/** Сворачиваемый журнал поиска: можно скопировать и отправить автору, если ТВ не находится. */
+@Composable
+private fun DiagnosticsCard(log: List<String>) {
+    if (log.isEmpty()) return
+    var expanded by androidx.compose.runtime.remember { androidx.compose.runtime.mutableStateOf(false) }
+    val clipboard = androidx.compose.ui.platform.LocalClipboardManager.current
+    val context = androidx.compose.ui.platform.LocalContext.current
+    Surface(
+        shape = RoundedCornerShape(14.dp),
+        color = MaterialTheme.colorScheme.surfaceVariant,
+        modifier = Modifier.fillMaxWidth()
+    ) {
+        Column(Modifier.padding(12.dp)) {
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                Text(
+                    "Диагностика поиска",
+                    style = MaterialTheme.typography.titleSmall,
+                    modifier = Modifier.weight(1f)
+                )
+                androidx.compose.material3.TextButton(onClick = { expanded = !expanded }) {
+                    Text(if (expanded) "Скрыть" else "Показать")
+                }
+            }
+            if (expanded) {
+                Text(
+                    log.joinToString("\n"),
+                    style = MaterialTheme.typography.bodySmall,
+                    fontFamily = androidx.compose.ui.text.font.FontFamily.Monospace,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                )
+                androidx.compose.material3.TextButton(onClick = {
+                    clipboard.setText(androidx.compose.ui.text.AnnotatedString(
+                        "Lazybones ${com.example.BuildConfig.VERSION_NAME}\n" + log.joinToString("\n")
+                    ))
+                    android.widget.Toast.makeText(context, "Журнал скопирован", android.widget.Toast.LENGTH_SHORT).show()
+                }) { Text("Скопировать") }
+            }
+        }
+    }
 }

@@ -24,6 +24,7 @@ class SettingsDataStore(private val context: Context) {
         val HAPTIC_ENABLED = booleanPreferencesKey("haptic_enabled")
         val SOUND_EFFECTS_ENABLED = booleanPreferencesKey("sound_effects_enabled")
         val DARK_THEME_ENABLED = booleanPreferencesKey("dark_theme_enabled")
+        val AUTO_CHECK_UPDATES = booleanPreferencesKey("auto_check_updates")
     }
 
     val settings: Flow<AppSettings> = context.settingsDataStore.data.map { prefs ->
@@ -33,7 +34,8 @@ class SettingsDataStore(private val context: Context) {
             touchpadInvertDirection = prefs[Keys.TOUCHPAD_INVERT] ?: false,
             hapticEnabled = prefs[Keys.HAPTIC_ENABLED] ?: true,
             soundEffectsEnabled = prefs[Keys.SOUND_EFFECTS_ENABLED] ?: false,
-            darkThemeEnabled = prefs[Keys.DARK_THEME_ENABLED] ?: true
+            darkThemeEnabled = prefs[Keys.DARK_THEME_ENABLED] ?: true,
+            autoCheckUpdates = prefs[Keys.AUTO_CHECK_UPDATES] ?: true
         )
     }
 
@@ -45,7 +47,8 @@ class SettingsDataStore(private val context: Context) {
                 touchpadInvertDirection = prefs[Keys.TOUCHPAD_INVERT] ?: false,
                 hapticEnabled = prefs[Keys.HAPTIC_ENABLED] ?: true,
                 soundEffectsEnabled = prefs[Keys.SOUND_EFFECTS_ENABLED] ?: false,
-                darkThemeEnabled = prefs[Keys.DARK_THEME_ENABLED] ?: true
+                darkThemeEnabled = prefs[Keys.DARK_THEME_ENABLED] ?: true,
+            autoCheckUpdates = prefs[Keys.AUTO_CHECK_UPDATES] ?: true
             )
             val next = transform(current)
             prefs[Keys.AUTO_RECONNECT] = next.autoReconnect
@@ -54,6 +57,7 @@ class SettingsDataStore(private val context: Context) {
             prefs[Keys.HAPTIC_ENABLED] = next.hapticEnabled
             prefs[Keys.SOUND_EFFECTS_ENABLED] = next.soundEffectsEnabled
             prefs[Keys.DARK_THEME_ENABLED] = next.darkThemeEnabled
+            prefs[Keys.AUTO_CHECK_UPDATES] = next.autoCheckUpdates
         }
     }
 

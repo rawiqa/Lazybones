@@ -33,6 +33,15 @@ class DeviceDiscoveryManager(
     private val _scanMessage = MutableStateFlow<String?>(null)
     val scanMessage: StateFlow<String?> = _scanMessage.asStateFlow()
 
+    private val _scanLog = MutableStateFlow<List<String>>(emptyList())
+    /** Подробный журнал последнего поиска: что именно пробовали и что нашли (для диагностики). */
+    val scanLog: StateFlow<List<String>> = _scanLog.asStateFlow()
+
+    private fun log(line: String) {
+        val t = java.text.SimpleDateFormat("HH:mm:ss", java.util.Locale.US).format(java.util.Date())
+        _scanLog.update { (it + "$t  $line").takeLast(60) }
+    }
+
     private var scanJob: Job? = null
 
     fun startScan() {
@@ -41,6 +50,9 @@ class DeviceDiscoveryManager(
         // и автопоиск молча не стартовал. Решает реальное наличие локального IPv4: без него
         // искать действительно нечего.
         val phoneIps = networkProbe.localIpv4s()
+        _scanLog.value = emptyList()
+        log("Wi-Fi по оценке системы: ${if (wifiMonitor.isWifiAvailable.value) "да" else "нет"}")
+        log("Адреса телефона: ${phoneIps.ifEmpty { listOf("не найдены") }.joinToString(", ")}")
         if (!wifiMonitor.isWifiAvailable.value && phoneIps.isEmpty()) {
             _scanMessage.value = "Нет подключения к Wi-Fi. Включите Wi-Fi и подключитесь к локальной сети."
             _isScanning.value = false
@@ -61,15 +73,18 @@ class DeviceDiscoveryManager(
                     val nsdJob = launch {
                         runCatching {
                             nsdClient.discoverServices().collect { device ->
+                                log("mDNS: ${device.name} ${device.ipAddress}:${device.port} (${device.platform.displayName})")
                                 mergeDevice(device)
                             }
-                        }
+                        }.onFailure { log("mDNS: сбой — ${it.message}") }
                     }
 
                     val ssdpJob = launch {
-                        runCatching { ssdpScanner.scan(timeoutMs = 4000L, bindIp = phoneIps.firstOrNull()) }
-                            .getOrDefault(emptyList())
-                            .forEach { mergeDevice(it) }
+                        val res = runCatching { ssdpScanner.scan(timeoutMs = 4000L, bindIp = phoneIps.firstOrNull()) }
+                        res.onFailure { log("SSDP: сбой — ${it.message}") }
+                        val found = res.getOrDefault(emptyList())
+                        log("SSDP: найдено ${found.size}" + found.joinToString("") { "\n      ${it.ipAddress} ${it.platform.displayName}" })
+                        found.forEach { mergeDevice(it) }
                     }
 
                     // Запасной вариант: прямой опрос всех подсетей телефона (не зависит от multicast).
@@ -78,9 +93,16 @@ class DeviceDiscoveryManager(
                         .distinctBy { NetworkLogic.subnet24(it) }
                         .map { phoneIp ->
                             launch {
-                                runCatching {
-                                    networkProbe.scanSubnet(phoneIp) { device -> mergeDevice(device) }
+                                val net = NetworkLogic.subnet24(phoneIp)
+                                log("Опрос подсети $net.0/24 (порты 6466, 8002, 3000…)")
+                                val res = runCatching {
+                                    networkProbe.scanSubnet(phoneIp) { device ->
+                                        log("Порты: ТВ ${device.ipAddress}:${device.port} (${device.platform.displayName})")
+                                        mergeDevice(device)
+                                    }
                                 }
+                                res.onFailure { log("Опрос подсети $net: сбой — ${it.message}") }
+                                log("Опрос подсети $net: готово, найдено ${res.getOrDefault(emptyList()).size}")
                             }
                         }
 
@@ -93,6 +115,7 @@ class DeviceDiscoveryManager(
                 if (_discoveredDevices.value.isEmpty()) {
                     _scanMessage.value = "Телевизоры не найдены автоматически. Проверьте одну сеть Wi-Fi или введите IP вручную."
                 }
+                log("Итого: ${_discoveredDevices.value.size} за ${(System.currentTimeMillis() - startedAt) / 1000.0} c")
                 Log.d(
                     TAG,
                     "scan finished in ${System.currentTimeMillis() - startedAt}ms, " +
@@ -121,6 +144,7 @@ class DeviceDiscoveryManager(
 
         // Честная проверка портов вместо добавления «фантомного» ТВ, которое потом молча не подключается
         val open = networkProbe.openPorts(cleanIp, TvPorts.DIAGNOSTIC)
+        log("Ручной IP $cleanIp: открытые порты ${open.sorted().ifEmpty { listOf() }}")
         val chosen = platform?.takeIf { it != TvPlatform.UNKNOWN }
         val matches = if (chosen != null) {
             NetworkLogic.portsFor(chosen).any { it in open }
