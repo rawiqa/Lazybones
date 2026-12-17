@@ -12,6 +12,8 @@ import com.example.core.model.TouchpadPointerMode
 import com.example.core.touchpad.TouchpadEngine
 import com.example.core.model.TvDevice
 import com.example.core.model.TvPlatform
+import com.example.info.TvInfoMonitor
+import com.example.info.TvInfoState
 import com.example.sensors.VoiceRecognitionState
 import com.example.update.ReleaseInfo
 import com.example.update.UpdateState
@@ -24,6 +26,10 @@ import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asSharedFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.flow.distinctUntilChangedBy
+import kotlinx.coroutines.flow.flatMapLatest
+import kotlinx.coroutines.flow.flowOf
+import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.launch
 
@@ -49,6 +55,16 @@ class RemoteViewModel(application: Application) : AndroidViewModel(application) 
         started = SharingStarted.WhileSubscribed(5000),
         initialValue = emptyList()
     )
+
+    private val tvInfoMonitor = TvInfoMonitor(app.httpClient)
+
+    /** Данные для карточки «Состояние ТВ»: живут, пока есть подключение и экран на виду. */
+    @OptIn(kotlinx.coroutines.ExperimentalCoroutinesApi::class)
+    val tvInfo: StateFlow<TvInfoState?> = connectionState
+        .map { (it as? ConnectionState.Connected)?.device }
+        .distinctUntilChangedBy { it?.id }
+        .flatMapLatest { d -> if (d == null) flowOf(null) else tvInfoMonitor.observe(d) }
+        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), null)
 
     val settings: StateFlow<AppSettings> = settingsStore.settings.stateIn(
         scope = viewModelScope,

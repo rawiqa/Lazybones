@@ -194,8 +194,10 @@ fun LazybonesRoot(openRemoteSignal: Int = 0, viewModel: RemoteViewModel = viewMo
                     .padding(innerPadding)
             ) {
                 composable(NavRoutes.ROUTE_HOME) {
+                    val tvInfo by viewModel.tvInfo.collectAsStateWithLifecycle()
                     HomeScreen(
                         connectionState = connectionState,
+                        tvInfo = tvInfo,
                         savedTvs = savedTvs,
                         onOpenDiscovery = {
                             navController.navigate(NavRoutes.ROUTE_DISCOVERY)

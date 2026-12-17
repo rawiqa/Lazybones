@@ -57,6 +57,7 @@ import com.example.R
 import com.example.core.model.ConnectionState
 import com.example.core.model.ControlMode
 import com.example.core.model.TvDevice
+import com.example.info.TvInfoState
 import com.example.ui.theme.EmeraldOk
 import java.text.SimpleDateFormat
 import java.util.Date
@@ -65,6 +66,7 @@ import java.util.Locale
 @Composable
 fun HomeScreen(
     connectionState: ConnectionState,
+    tvInfo: TvInfoState? = null,
     savedTvs: List<TvDevice>,
     onOpenDiscovery: () -> Unit,
     onOpenMode: (ControlMode) -> Unit,
@@ -132,6 +134,10 @@ fun HomeScreen(
                     onDisconnect = onDisconnect,
                     onRetryConnect = onRetryConnect
                 )
+            }
+
+            if (connectionState is ConnectionState.Connected && tvInfo != null) {
+                item { TvInfoCard(tvInfo) }
             }
 
             // 2 Primary Control Mode Cards
@@ -570,5 +576,65 @@ private fun SavedTvRow(
                 )
             }
         }
+    }
+}
+
+@Composable
+private fun TvInfoCard(info: TvInfoState) {
+    Surface(
+        shape = RoundedCornerShape(18.dp),
+        color = MaterialTheme.colorScheme.surface,
+        border = BorderStroke(1.dp, MaterialTheme.colorScheme.outline.copy(alpha = 0.5f)),
+        modifier = Modifier.fillMaxWidth().testTag("home_tv_info_card")
+    ) {
+        Column(
+            modifier = Modifier.padding(16.dp),
+            verticalArrangement = Arrangement.spacedBy(8.dp)
+        ) {
+            Text(
+                text = "СОСТОЯНИЕ ТВ",
+                style = MaterialTheme.typography.labelMedium,
+                color = MaterialTheme.colorScheme.onSurfaceVariant
+            )
+            InfoRow("Модель", info.title)
+            InfoRow("Система", listOfNotNull(info.platformLabel, info.firmware).joinToString(" · "))
+            InfoRow("IP-адрес", info.ip)
+            InfoRow("Сеть", info.network)
+            val pingText = when {
+                info.pingMs != null -> "${info.pingMs} мс"
+                info.pingLost -> "нет ответа"
+                else -> "…"
+            }
+            val pingColor = when {
+                info.pingLost && info.pingMs == null -> MaterialTheme.colorScheme.error
+                (info.pingMs ?: 0) > 150 -> MaterialTheme.colorScheme.secondary
+                else -> EmeraldOk
+            }
+            InfoRow("Отклик", pingText, valueColor = pingColor)
+        }
+    }
+}
+
+@Composable
+private fun InfoRow(label: String, value: String, valueColor: Color = Color.Unspecified) {
+    Row(
+        modifier = Modifier.fillMaxWidth(),
+        horizontalArrangement = Arrangement.SpaceBetween,
+        verticalAlignment = Alignment.CenterVertically
+    ) {
+        Text(
+            text = label,
+            style = MaterialTheme.typography.bodyMedium,
+            color = MaterialTheme.colorScheme.onSurfaceVariant
+        )
+        Spacer(Modifier.width(12.dp))
+        Text(
+            text = value,
+            style = MaterialTheme.typography.bodyMedium,
+            color = if (valueColor == Color.Unspecified) MaterialTheme.colorScheme.onSurface else valueColor,
+            maxLines = 2,
+            overflow = TextOverflow.Ellipsis,
+            modifier = Modifier.weight(1f, fill = false)
+        )
     }
 }
