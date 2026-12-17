@@ -38,7 +38,7 @@ fun UpdateDialog(
         onDismissRequest = { onLater(info.version) },
         title = { Text("Доступна версия ${info.version}") },
         text = {
-            Column(Modifier.verticalScroll(rememberScrollState()).heightIn(max = 360.dp)) {
+            Column(Modifier.heightIn(max = 360.dp).verticalScroll(rememberScrollState())) {
                 Text("У вас установлена $currentVersion.", style = MaterialTheme.typography.bodyMedium)
                 when (state) {
                     is UpdateState.Downloading -> {

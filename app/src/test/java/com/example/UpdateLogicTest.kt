@@ -59,6 +59,14 @@ class UpdateLogicTest {
     }
 
     @Test
+    fun cleansNotes() {
+        val raw = "## Что нового\n\n- **Звук** работает\n- Тачпад: [ссылка](https://x.y) `OK`\n\n## Скачать\n\n**[APK](https://github.com/a/b)**\n- SHA-256: `abc`"
+        val clean = UpdateLogic.cleanNotes(raw)
+        assertEquals("Что нового\n\n• Звук работает\n• Тачпад: ссылка OK", clean)
+        assertTrue(UpdateLogic.cleanNotes("## Скачать\nхлам").contains("странице релиза"))
+    }
+
+    @Test
     fun missingDigestIsAllowed() {
         val info = UpdateLogic.parseRelease(
             json("https://github.com/rawiqa/Lazybones/releases/download/v1.4.0/Lazybones.apk", digest = null)

@@ -129,6 +129,42 @@ jobs:
         if: always()
         run: rm -f "$RUNNER_TEMP/release.jks"
 
+      - name: Build release notes (CHANGELOG + download and signature info)
+        env:
+          SIGNED: ${{ steps.keystore.outputs.signed }}
+          CERT_SHA: ${{ steps.verify.outputs.sha }}
+          APK_SHA: ${{ steps.verify.outputs.apk_sha }}
+          REPO: ${{ github.repository }}
+        run: |
+          VER="${GITHUB_REF_NAME#v}"
+          awk -v v="$VER" '
+            index($0, "## [" v "]") == 1 { on = 1; next }
+            on && index($0, "## [") == 1 { exit }
+            on { print }
+          ' CHANGELOG.md > "$RUNNER_TEMP/changelog_section.md"
+          {
+            echo "## Что нового"
+            echo
+            if [ -s "$RUNNER_TEMP/changelog_section.md" ]; then cat "$RUNNER_TEMP/changelog_section.md"; else echo "Подробности — в CHANGELOG."; fi
+            echo
+            echo "## Скачать"
+            echo
+            echo "**[⬇️ Lazybones.apk](https://github.com/$REPO/releases/download/$GITHUB_REF_NAME/Lazybones.apk)** — Android 7.0 и новее. Телефон и ТВ должны быть в одной сети Wi-Fi."
+            echo
+            echo "## Подпись"
+            echo
+            if [ "$SIGNED" = "true" ]; then
+              echo "APK подписан постоянным ключом автора проекта: обновления будут устанавливаться поверх этой версии."
+            else
+              echo "⚠️ APK подписан временным debug-ключом CI — для тестирования, не для обновлений."
+            fi
+            echo
+            echo "- SHA-256 сертификата подписи: \`$CERT_SHA\`"
+            echo "- SHA-256 файла APK: \`$APK_SHA\`"
+            echo
+            echo "Подробности и статус проверки — в [README](https://github.com/$REPO#readme) и [чек-листе релиза](https://github.com/$REPO/blob/main/RELEASE_CHECKLIST.md)."
+          } > "$RUNNER_TEMP/release_notes.md"
+
       - name: Publish GitHub Release
         uses: softprops/action-gh-release@v2
         with:
@@ -137,17 +173,5 @@ jobs:
           prerelease: ${{ contains(github.ref_name, '-') || steps.keystore.outputs.signed != 'true' }}
           make_latest: ${{ !contains(github.ref_name, '-') && steps.keystore.outputs.signed == 'true' }}
           generate_release_notes: true
-          body: |
-            ## Скачать
-
-            **[⬇️ Lazybones.apk](https://github.com/${{ github.repository }}/releases/download/${{ github.ref_name }}/Lazybones.apk)** — Android 7.0 и новее. Телефон и ТВ должны быть в одной сети Wi-Fi.
-
-            ## Подпись
-
-            ${{ steps.keystore.outputs.signed == 'true' && 'APK подписан постоянным ключом автора проекта: обновления будут устанавливаться поверх этой версии.' || '⚠️ APK подписан временным debug-ключом CI — для тестирования, не для обновлений.' }}
-
-            - SHA-256 сертификата подписи: `${{ steps.verify.outputs.sha }}`
-            - SHA-256 файла APK: `${{ steps.verify.outputs.apk_sha }}`
-
-            Подробности и статус проверки — в [README](https://github.com/${{ github.repository }}#readme) и [чек-листе релиза](https://github.com/${{ github.repository }}/blob/main/RELEASE_CHECKLIST.md).
+          body_path: ${{ runner.temp }}/release_notes.md
           files: Lazybones.apk

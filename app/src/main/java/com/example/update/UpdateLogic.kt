@@ -42,6 +42,30 @@ object UpdateLogic {
     fun isTrustedApkUrl(url: String): Boolean =
         url.startsWith(TRUSTED_PREFIX) && url.endsWith(".apk") && !url.contains("..")
 
+    /**
+     * Описание релиза для окна обновления: без служебной части (ссылка на скачивание, подпись)
+     * и без markdown-разметки, чтобы читалось как обычный текст.
+     */
+    fun cleanNotes(raw: String): String {
+        var t = raw.replace("\r\n", "\n")
+        // Служебный шаблон релиза начинается с «## Скачать» — он человеку в окне не нужен.
+        val cut = t.indexOf("## Скачать")
+        if (cut >= 0) t = t.substring(0, cut)
+        t = t.replace(Regex("\\[([^\\]]+)]\\([^)]*\\)"), "$1")
+            .replace("**", "").replace("`", "")
+            .lines().joinToString("\n") { line ->
+                val l = line.trimEnd()
+                when {
+                    l.startsWith("#") -> l.trimStart('#').trim()
+                    l.startsWith("- ") -> "• " + l.removePrefix("- ")
+                    else -> l
+                }
+            }
+            .replace(Regex("\n{3,}"), "\n\n")
+            .trim()
+        return t.ifBlank { "Описание изменений — на странице релиза на GitHub." }
+    }
+
     fun parseRelease(json: String): ReleaseInfo? = runCatching {
         val root = JSONObject(json)
         if (root.optBoolean("draft", false)) return null
@@ -56,7 +80,7 @@ object UpdateLogic {
                 ?.removePrefix("sha256:")?.lowercase()
             return ReleaseInfo(
                 version = tag.removePrefix("v").removePrefix("V"),
-                notes = root.optString("body").trim(),
+                notes = cleanNotes(root.optString("body")),
                 apkUrl = url,
                 sizeBytes = a.optLong("size", 0L),
                 sha256 = digest
