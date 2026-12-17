@@ -213,35 +213,11 @@ class SsdpScanner(
         }
 
         val combined = "$lowerMeta $friendlyName $manufacturer $modelName".lowercase()
-        val isTvLike = combined.contains("tv") ||
-            combined.contains("webos") ||
-            combined.contains("lge") ||
-            combined.contains("samsung") ||
-            combined.contains("tizen") ||
-            combined.contains("android") ||
-            combined.contains("google") ||
-            combined.contains("bravia") ||
-            combined.contains("shield") ||
-            combined.contains("dial") ||
-            combined.contains("tcl") ||
-            combined.contains("hisense") ||
-            combined.contains("philips") ||
-            combined.contains("xiaomi")
 
-        if (!isTvLike) return null
-
-        val platform = when {
-            combined.contains("webos") || combined.contains("lge") || manufacturer.contains("LG", true) ->
-                TvPlatform.LG_WEBOS
-            combined.contains("samsung") || combined.contains("tizen") ->
-                TvPlatform.SAMSUNG_TIZEN
-            isTcpPortOpen(hit.ip, 6466, 400) || isTcpPortOpen(hit.ip, 6467, 400) ||
-                combined.contains("android") || combined.contains("google") || combined.contains("bravia") || combined.contains("shield") ->
-                TvPlatform.ANDROID_TV
-            isTcpPortOpen(hit.ip, 8001, 400) -> TvPlatform.SAMSUNG_TIZEN
-            isTcpPortOpen(hit.ip, 3000, 400) -> TvPlatform.LG_WEBOS
-            else -> return null
-        }
+        // Решает не текст ответа (в нём «tv», «google», «android» есть у колонок, Chromecast,
+        // телефонов и роутеров), а реальные порты управления.
+        val open = TvPorts.CONTROL_PROBE_ORDER.filter { isTcpPortOpen(hit.ip, it, 600) }.toSet()
+        val platform = NetworkLogic.strictPlatform(open, combined) ?: return null
 
         if (platform == TvPlatform.SAMSUNG_TIZEN) {
             fetchSamsungInfo(hit.ip)?.let { return it }

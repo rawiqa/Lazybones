@@ -27,6 +27,11 @@ class TvInfoTest {
         assertEquals("Samsung QE55", TvInfoLogic.title(dev("Samsung", "Samsung QE55")))
     }
 
+    @Test fun titleIgnoresPlatformNameAsMaker() {
+        assertEquals("MiTV-MZTU1", TvInfoLogic.title(dev("Android TV / Google TV", "MiTV-MZTU1")))
+        assertEquals("MiTV-MZTU1", TvInfoLogic.title(dev("Google / Android TV", "MiTV-MZTU1")))
+    }
+
     @Test fun titleFallsBackToName() {
         assertEquals("Гостиная", TvInfoLogic.title(dev("", "", name = "Гостиная")))
         assertEquals("Haier", TvInfoLogic.title(dev("Haier", "")))

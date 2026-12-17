@@ -96,10 +96,18 @@ class DeviceDiscoveryManager(
                                 val net = NetworkLogic.subnet24(phoneIp)
                                 log("Опрос подсети $net.0/24 (порты 6466, 8002, 3000…)")
                                 val res = runCatching {
-                                    networkProbe.scanSubnet(phoneIp) { device ->
-                                        log("Порты: ТВ ${device.ipAddress}:${device.port} (${device.platform.displayName})")
-                                        mergeDevice(device)
+                                    val hits = networkProbe.scanSubnet(phoneIp)
+                                    // Защита от «ложных ТВ»: если в одной /24 внезапно отозвалось много
+                                    // устройств, это роутер/прокси, отвечающий за всех. Реальные ТВ так не плодятся.
+                                    if (hits.size > MAX_PORT_PROBE_TVS) {
+                                        log("Опрос подсети $net: ${hits.size} «ТВ» подозрительно много — результат отброшен (ТВ нужно искать через mDNS/SSDP или вводить IP)")
+                                    } else {
+                                        hits.forEach { device ->
+                                            log("Порты: ТВ ${device.ipAddress}:${device.port} (${device.platform.displayName})")
+                                            mergeDevice(device)
+                                        }
                                     }
+                                    hits
                                 }
                                 res.onFailure { log("Опрос подсети $net: сбой — ${it.message}") }
                                 log("Опрос подсети $net: готово, найдено ${res.getOrDefault(emptyList()).size}")
@@ -206,5 +214,6 @@ class DeviceDiscoveryManager(
 
     private companion object {
         const val TAG = "LazybonesDiscovery"
+        const val MAX_PORT_PROBE_TVS = 6
     }
 }

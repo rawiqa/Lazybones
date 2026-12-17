@@ -31,7 +31,9 @@ data class SamsungInfo(val model: String?, val firmware: String?, val networkTyp
 object TvInfoLogic {
 
     fun title(device: TvDevice): String {
-        val maker = device.manufacturer.trim().takeIf { it.isNotEmpty() && !it.equals("unknown", true) }
+        val maker = device.manufacturer.trim().takeIf {
+            it.isNotEmpty() && !it.equals("unknown", true) && !isGenericMaker(it, device)
+        }
         val model = device.modelName.trim().takeIf { it.isNotEmpty() }
         return when {
             maker != null && model != null ->
@@ -40,6 +42,13 @@ object TvInfoLogic {
             maker != null -> maker
             else -> device.name.ifBlank { "Телевизор" }
         }
+    }
+
+    /** В поле производителя часто лежит не бренд, а название платформы («Android TV / Google TV»). */
+    private fun isGenericMaker(maker: String, device: TvDevice): Boolean {
+        val m = maker.lowercase()
+        return m == device.platform.displayName.lowercase() ||
+            m.contains("android tv") || m.contains("google tv") || m.contains("smart tv") || m == "google / android tv"
     }
 
     fun parseSamsung(json: String): SamsungInfo? {

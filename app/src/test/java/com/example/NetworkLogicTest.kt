@@ -120,4 +120,34 @@ class NetworkLogicTest {
         // Первым идёт основной порт каждой платформы: так «спящий» ТВ отвечает на первом же подключении
         assertEquals(listOf(6466, 8002, 3000), TvPorts.CONTROL_PROBE_ORDER.take(3))
     }
+
+    @Test
+    fun strictPlatform_needsRealControlPorts() {
+        // Один случайный порт 3000/8001 (веб-сервер, NAS) — не ТВ
+        assertNull(NetworkLogic.strictPlatform(setOf(3000)))
+        assertNull(NetworkLogic.strictPlatform(setOf(8001)))
+        assertNull(NetworkLogic.strictPlatform(setOf(6467)))
+        assertNull(NetworkLogic.strictPlatform(setOf(8009, 8008)))
+        assertEquals(TvPlatform.ANDROID_TV, NetworkLogic.strictPlatform(setOf(6466, 6467)))
+        assertEquals(TvPlatform.SAMSUNG_TIZEN, NetworkLogic.strictPlatform(setOf(8002)))
+        assertEquals(TvPlatform.LG_WEBOS, NetworkLogic.strictPlatform(setOf(3000, 3001)))
+    }
+
+    @Test
+    fun strictPlatform_hintHelpsSingleLgOrSamsungPort() {
+        assertEquals(TvPlatform.LG_WEBOS, NetworkLogic.strictPlatform(setOf(3000), "LG webOS TV"))
+        assertEquals(TvPlatform.SAMSUNG_TIZEN, NetworkLogic.strictPlatform(setOf(8001), "Samsung Tizen"))
+    }
+
+    @Test
+    fun strictPlatform_ambiguousIsRejected() {
+        assertNull(NetworkLogic.strictPlatform(setOf(6466, 8002)))
+        assertEquals(TvPlatform.SAMSUNG_TIZEN, NetworkLogic.strictPlatform(setOf(6466, 8002), "samsung"))
+    }
+
+    @Test
+    fun tvFromPorts_strictSkipsWeakHosts() {
+        assertNull(NetworkLogic.tvFromPorts("192.168.0.9", setOf(3000), strict = true))
+        assertEquals(TvPlatform.ANDROID_TV, NetworkLogic.tvFromPorts("192.168.0.91", setOf(6466, 6467), strict = true)?.platform)
+    }
 }

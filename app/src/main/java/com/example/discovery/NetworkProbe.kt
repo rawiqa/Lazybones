@@ -45,6 +45,34 @@ object NetworkLogic {
         else -> null
     }
 
+    /**
+     * Платформа по открытым портам для АВТОпоиска. Строже [platformForPorts]: один случайный
+     * открытый порт (3000 у веб-сервера, 8001 у NAS…) не делает устройство телевизором.
+     *  - Android TV: открыт порт управления 6466;
+     *  - Samsung: открыт 8002 (или 8001 при подсказке «samsung/tizen» в тексте ответа);
+     *  - LG: открыты оба 3000 и 3001 (или один из них при подсказке «webos/lg»).
+     * Если подходят сразу несколько платформ и подсказки нет — устройство неоднозначное, пропускаем.
+     */
+    fun strictPlatform(open: Set<Int>, hint: String = ""): TvPlatform? {
+        val h = hint.lowercase()
+        val hintSamsung = h.contains("samsung") || h.contains("tizen")
+        val hintLg = h.contains("webos") || h.contains("lge") || h.contains("lg electronics")
+        val candidates = buildList {
+            if (6466 in open) add(TvPlatform.ANDROID_TV)
+            if (8002 in open || (8001 in open && hintSamsung)) add(TvPlatform.SAMSUNG_TIZEN)
+            if ((3000 in open && 3001 in open) || ((3000 in open || 3001 in open) && hintLg)) add(TvPlatform.LG_WEBOS)
+        }
+        return when {
+            candidates.size == 1 -> candidates[0]
+            candidates.size > 1 -> when {
+                hintSamsung && TvPlatform.SAMSUNG_TIZEN in candidates -> TvPlatform.SAMSUNG_TIZEN
+                hintLg && TvPlatform.LG_WEBOS in candidates -> TvPlatform.LG_WEBOS
+                else -> null
+            }
+            else -> null
+        }
+    }
+
     fun portsFor(platform: TvPlatform): List<Int> = when (platform) {
         TvPlatform.ANDROID_TV -> TvPorts.ANDROID_TV
         TvPlatform.SAMSUNG_TIZEN -> TvPorts.SAMSUNG
@@ -89,8 +117,8 @@ object NetworkLogic {
     /** Уникальные /24 из списка IP: телефон с несколькими интерфейсами опрашивается по всем своим подсетям. */
     fun uniqueSubnets(ips: List<String>): List<String> = ips.mapNotNull { subnet24(it) }.distinct()
 
-    fun tvFromPorts(ip: String, open: Set<Int>): TvDevice? {
-        val platform = platformForPorts(open) ?: return null
+    fun tvFromPorts(ip: String, open: Set<Int>, strict: Boolean = false): TvDevice? {
+        val platform = (if (strict) strictPlatform(open) else platformForPorts(open)) ?: return null
         val port = when (platform) {
             TvPlatform.ANDROID_TV -> 6466
             TvPlatform.SAMSUNG_TIZEN -> if (8002 in open) 8002 else 8001
@@ -172,7 +200,7 @@ class NetworkProbe {
     suspend fun scanSubnet(
         phoneIp: String,
         ports: List<Int> = TvPorts.CONTROL_PROBE_ORDER,
-        timeoutMs: Int = 700,
+        timeoutMs: Int = 1000,
         concurrency: Int = 64,
         onDevice: (TvDevice) -> Unit = {}
     ): List<TvDevice> = withContext(Dispatchers.IO) {
@@ -184,7 +212,7 @@ class NetworkProbe {
                     for (port in ports) {
                         if (gate.withPermit { isOpen(host, port, timeoutMs) }) open += port
                     }
-                    val device = NetworkLogic.tvFromPorts(host, open)
+                    val device = NetworkLogic.tvFromPorts(host, open, strict = true)
                     if (device != null) onDevice(device)
                     device
                 }

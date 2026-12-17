@@ -433,21 +433,40 @@ class AndroidTvRemoteAdapter(
     }
 
     override suspend fun sendText(text: String): Result<Unit> = withContext(Dispatchers.IO) {
-        val output = remoteOutput ?: return@withContext Result.failure(IllegalStateException("Нет подключения к ТВ"))
+        if (remoteOutput == null) return@withContext Result.failure(IllegalStateException("Нет подключения к ТВ"))
         if (text.isEmpty()) return@withContext Result.success(Unit)
         if (!imeFieldSeen) {
+            // ТВ не прислал данные поля ввода (часто после переподключения): печатаем клавишами.
+            val plan = AndroidTvTextKeys.plan(text)
+            if (plan != null) return@withContext typeViaKeys(plan)
             _events.emit(
                 AdapterEvent.InfoNotice(
                     "На ТВ не выбрано поле ввода. Откройте поле на экране ТВ (нажмите OK на нём) и отправьте текст ещё раз."
                 )
             )
         }
-        return@withContext runCatching {
+        return@withContext sendBatchEdit(text)
+    }
+
+    private suspend fun sendBatchEdit(text: String): Result<Unit> {
+        val output = remoteOutput ?: return Result.failure(IllegalStateException("Нет подключения к ТВ"))
+        return runCatching {
             val batchPayload = AndroidTvIme.buildBatchEdit(imeCounter, fieldCounter, text)
             writeMutex.withLock {
                 ProtoWire.writeFramedMessage(output, batchPayload)
             }
         }
+    }
+
+    private suspend fun typeViaKeys(plan: List<KeyStroke>): Result<Unit> {
+        for (stroke in plan) {
+            if (stroke.shift) sendKeyCode(KeyEvent.KEYCODE_SHIFT_LEFT, DIRECTION_START_LONG)
+            val r = sendKeyCode(stroke.keyCode, DIRECTION_SHORT)
+            if (stroke.shift) sendKeyCode(KeyEvent.KEYCODE_SHIFT_LEFT, DIRECTION_END_LONG)
+            if (r.isFailure) return r
+            kotlinx.coroutines.delay(25)
+        }
+        return Result.success(Unit)
     }
 
     override suspend fun sendBackspace(): Result<Unit> = sendKeyCode(KeyEvent.KEYCODE_DEL)

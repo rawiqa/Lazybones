@@ -8,11 +8,13 @@ import com.example.core.model.TvDevice
 import com.example.core.model.TvPlatform
 import kotlinx.coroutines.channels.Channel
 import kotlinx.coroutines.channels.awaitClose
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.callbackFlow
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.suspendCancellableCoroutine
+import kotlinx.coroutines.withContext
 import kotlinx.coroutines.withTimeoutOrNull
 import java.net.Inet4Address
 import kotlin.coroutines.resume
@@ -42,7 +44,12 @@ class NsdDiscoveryClient(context: Context) {
                     if (resolved != null) break
                     delay(250L)
                 }
-                resolved?.let { toDevice(serviceType, platform, it) }?.let { trySend(it) }
+                val device = resolved?.let { toDevice(serviceType, platform, it) }
+                // _googlecast есть у колонок, Chromecast и телефонов — это не пульт-совместимые ТВ.
+                // Принимаем такие службы, только если у устройства реально открыт порт пульта 6466.
+                if (device != null && (!serviceType.contains("googlecast") || isPortOpen(device.ipAddress, 6466))) {
+                    trySend(device)
+                }
             }
         }
 
@@ -72,6 +79,12 @@ class NsdDiscoveryClient(context: Context) {
                 runCatching { nsdManager.stopServiceDiscovery(listener) }
             }
         }
+    }
+
+    private suspend fun isPortOpen(ip: String, port: Int): Boolean = withContext(Dispatchers.IO) {
+        runCatching {
+            java.net.Socket().use { it.connect(java.net.InetSocketAddress(ip, port), 1000); true }
+        }.getOrDefault(false)
     }
 
     @Suppress("DEPRECATION")
