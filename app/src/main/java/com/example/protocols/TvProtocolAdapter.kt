@@ -27,6 +27,9 @@ interface TvProtocolAdapter {
     suspend fun disconnect()
 
     suspend fun sendCommand(command: RemoteCommand): Result<Unit>
+
+    /** Долгое нажатие кнопки (как удержание на настоящем пульте). По умолчанию — обычное нажатие. */
+    suspend fun longPress(command: RemoteCommand): Result<Unit> = sendCommand(command)
     suspend fun moveCursor(dx: Float, dy: Float, isDown: Boolean = false): Result<Unit>
     suspend fun clickCursor(rightClick: Boolean = false): Result<Unit>
     suspend fun scrollCursor(dx: Float, dy: Float): Result<Unit>

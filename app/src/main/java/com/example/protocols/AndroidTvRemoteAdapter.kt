@@ -44,6 +44,7 @@ class AndroidTvRemoteAdapter(
         private const val DIRECTION_START_LONG = 1
         private const val DIRECTION_END_LONG = 2
         private const val DIRECTION_SHORT = 3
+        private const val LONG_PRESS_HOLD_MS = 700L
     }
 
     override val capabilities = TvCapabilities(
@@ -374,13 +375,23 @@ class AndroidTvRemoteAdapter(
         sendKeyCode(keyCode)
     }
 
-    private suspend fun sendKeyCode(keyCode: Int): Result<Unit> {
+    override suspend fun longPress(command: RemoteCommand): Result<Unit> = withContext(Dispatchers.IO) {
+        val keyCode = mapCommandToKeyCode(command)
+            ?: return@withContext Result.failure(UnsupportedOperationException("Команда $command не поддерживается Android TV"))
+        // Нажали → держим → отпустили: ТВ сам распознаёт долгое нажатие по времени удержания.
+        val down = sendKeyCode(keyCode, DIRECTION_START_LONG)
+        if (down.isFailure) return@withContext down
+        kotlinx.coroutines.delay(LONG_PRESS_HOLD_MS)
+        sendKeyCode(keyCode, DIRECTION_END_LONG)
+    }
+
+    private suspend fun sendKeyCode(keyCode: Int, direction: Int = DIRECTION_SHORT): Result<Unit> {
         val output = remoteOutput ?: return Result.failure(IllegalStateException("Нет подключения к телевизору"))
         return runCatching {
             val payload = ProtoWire.Writer().apply {
                 writeMessageField(10) { // remote_key_inject
                     writeInt32Field(1, keyCode)
-                    writeInt32Field(2, DIRECTION_SHORT)
+                    writeInt32Field(2, direction)
                 }
             }.toByteArray()
             writeMutex.withLock {

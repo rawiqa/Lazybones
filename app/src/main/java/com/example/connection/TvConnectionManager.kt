@@ -248,6 +248,12 @@ class TvConnectionManager(
         return adapter.moveCursor(dx, dy, isDown)
     }
 
+    suspend fun longPress(command: RemoteCommand): Result<Unit> {
+        val adapter = activeAdapter
+            ?: return Result.failure(IllegalStateException("Сначала подключитесь к телевизору"))
+        return adapter.longPress(command)
+    }
+
     suspend fun clickCursor(rightClick: Boolean = false): Result<Unit> {
         val adapter = activeAdapter
             ?: return Result.failure(IllegalStateException("Нет активного подключения"))

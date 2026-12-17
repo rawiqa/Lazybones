@@ -208,6 +208,15 @@ class SamsungTizenAdapter(
         return sendRemoteKey(key)
     }
 
+    override suspend fun longPress(command: RemoteCommand): Result<Unit> {
+        val key = mapCommandToSamsungKey(command)
+            ?: return Result.failure(UnsupportedOperationException("Команда $command не поддерживается Samsung Tizen"))
+        val down = sendRemoteKey(key, "Press")
+        if (down.isFailure) return down
+        kotlinx.coroutines.delay(700L)
+        return sendRemoteKey(key, "Release")
+    }
+
     private fun sendRemoteKey(key: String, cmdType: String = "Click"): Result<Unit> {
         val ws = socket ?: return Result.failure(IllegalStateException("Нет подключения к Samsung TV"))
         if (!isConnected) return Result.failure(IllegalStateException("Подтвердите подключение на экране Samsung TV"))

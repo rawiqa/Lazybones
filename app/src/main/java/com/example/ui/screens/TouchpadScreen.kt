@@ -68,6 +68,7 @@ fun TouchpadScreen(
     onMove: (Float, Float, Boolean) -> Unit,
     onTap: () -> Unit,
     onDoubleTap: () -> Unit,
+    onLongPress: () -> Unit,
     onTwoFingerScroll: (Float, Float) -> Unit,
     onGestureStart: () -> Unit,
     onCommand: (RemoteCommand) -> Unit,
@@ -200,6 +201,7 @@ fun TouchpadScreen(
                                     if (!longPressTriggered && elapsed > 430L && movedDistance < 14f) {
                                         longPressTriggered = true
                                         isHoldingDrag = true
+                                        onLongPress()
                                     }
 
                                     if (delta != Offset.Zero) {

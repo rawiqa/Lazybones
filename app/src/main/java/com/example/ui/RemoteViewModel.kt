@@ -231,6 +231,18 @@ class RemoteViewModel(application: Application) : AndroidViewModel(application) 
         }
     }
 
+    /** Долгое касание тачпада = удержание OK (контекстное меню в плеерах и лаунчерах). */
+    fun onTouchpadLongPress() {
+        val connected = connectionState.value as? ConnectionState.Connected
+        val useHardwareCursor = _touchpadPointerMode.value == TouchpadPointerMode.HARDWARE_CURSOR &&
+            (connected?.capabilities?.supportsHardwareCursor == true)
+        // С аппаратным курсором удержание — это перетаскивание, его обрабатывает сам курсор.
+        if (useHardwareCursor) return
+        val s = settings.value
+        feedbackManager.performTap(s.hapticEnabled, s.soundEffectsEnabled, heavy = true)
+        viewModelScope.launch { connectionManager.longPress(RemoteCommand.OK) }
+    }
+
     fun onTouchpadDoubleTap() {
         val s = settings.value
         feedbackManager.performTap(s.hapticEnabled, s.soundEffectsEnabled, heavy = true)

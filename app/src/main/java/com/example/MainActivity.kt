@@ -227,6 +227,7 @@ fun LazybonesRoot(openRemoteSignal: Int = 0, viewModel: RemoteViewModel = viewMo
                             onMove = { dx, dy, holding -> viewModel.onTouchpadMove(dx, dy, holding) },
                             onTap = { viewModel.onTouchpadTap() },
                             onDoubleTap = { viewModel.onTouchpadDoubleTap() },
+                            onLongPress = { viewModel.onTouchpadLongPress() },
                             onTwoFingerScroll = { dx, dy -> viewModel.onTouchpadTwoFingerScroll(dx, dy) },
                             onGestureStart = { viewModel.onTouchpadGestureStart() },
                             onCommand = { cmd -> viewModel.sendCommand(cmd) },
