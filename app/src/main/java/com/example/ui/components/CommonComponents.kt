@@ -89,10 +89,33 @@ fun RemoteTactileButton(
     accentGlow: Color? = null,
     borderColor: Color = MaterialTheme.colorScheme.outline.copy(alpha = 0.65f),
     enabled: Boolean = true,
+    /** Пока кнопка зажата — вызывается повторно (стрелки, громкость, перемотка). */
+    onRepeat: (() -> Unit)? = null,
+    /** Один раз при долгом нажатии (удержание OK). */
+    onLongPress: (() -> Unit)? = null,
     content: @Composable () -> Unit
 ) {
     val interactionSource = remember { MutableInteractionSource() }
     val isPressed by interactionSource.collectIsPressedAsState()
+    val currentRepeat by androidx.compose.runtime.rememberUpdatedState(onRepeat)
+    val currentLongPress by androidx.compose.runtime.rememberUpdatedState(onLongPress)
+    var holdFired by remember { androidx.compose.runtime.mutableStateOf(false) }
+    androidx.compose.runtime.LaunchedEffect(isPressed, enabled) {
+        if (!isPressed || !enabled) return@LaunchedEffect
+        holdFired = false
+        if (currentLongPress != null) {
+            kotlinx.coroutines.delay(500)
+            holdFired = true
+            currentLongPress?.invoke()
+        } else if (currentRepeat != null) {
+            kotlinx.coroutines.delay(420)
+            holdFired = true
+            while (true) {
+                currentRepeat?.invoke()
+                kotlinx.coroutines.delay(120)
+            }
+        }
+    }
     val scale by animateFloatAsState(
         targetValue = if (isPressed && enabled) 0.93f else 1f,
         animationSpec = spring(stiffness = Spring.StiffnessHigh),
@@ -122,7 +145,10 @@ fun RemoteTactileButton(
                 interactionSource = interactionSource,
                 indication = androidx.compose.material3.ripple(color = accentGlow ?: MaterialTheme.colorScheme.primary),
                 enabled = enabled,
-                onClick = onClick
+                onClick = {
+                    // После удержания отпускание кнопки не должно слать ещё и обычное нажатие
+                    if (holdFired) holdFired = false else onClick()
+                }
             ),
         shape = shape,
         color = bgColor,

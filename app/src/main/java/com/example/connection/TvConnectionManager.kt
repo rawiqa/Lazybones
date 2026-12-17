@@ -8,6 +8,10 @@ import com.example.protocols.AdapterEvent
 import com.example.protocols.TvAdapterFactory
 import com.example.protocols.TvProtocolAdapter
 import com.example.sensors.IrBlasterController
+import com.example.wake.MacResolver
+import com.example.wake.TvMacStore
+import com.example.wake.WakeOnLanLogic
+import com.example.wake.WakeOnLanSender
 import com.example.storage.SettingsDataStore
 import com.example.storage.TvRepository
 import kotlinx.coroutines.CoroutineScope
@@ -30,7 +34,10 @@ class TvConnectionManager(
     private val tvRepository: TvRepository,
     private val settingsDataStore: SettingsDataStore,
     private val wifiMonitor: WifiNetworkMonitor,
-    private val irBlaster: IrBlasterController? = null
+    private val irBlaster: IrBlasterController? = null,
+    private val macStore: TvMacStore? = null,
+    private val wakeOnLan: WakeOnLanSender? = null,
+    private val macResolver: MacResolver? = null
 ) {
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
 
@@ -201,6 +208,17 @@ class TvConnectionManager(
             emitNotice(msg)
             return Result.failure(IllegalStateException(msg))
         }
+        // Wake-on-LAN — основной способ: работает на любом телефоне и не «переключает» уже включённый ТВ.
+        val macText = macStore?.get(target.id)
+        val macBytes = macText?.let { WakeOnLanLogic.parseMac(it) }
+        if (macBytes != null && wakeOnLan != null && wakeOnLan.send(macBytes, target.ipAddress)) {
+            reconnectJob?.cancel()
+            lastPowerOffAtMs = 0L
+            userInitiatedDisconnect = false
+            emitNotice("Сигнал включения отправлен по Wi-Fi. Если ТВ не включился, проверьте в его настройках «Включение по Wi-Fi/сети»")
+            scheduleReconnectAfterWake(target, listOf(8000L, 8000L, 10000L))
+            return Result.success(Unit)
+        }
         val blaster = irBlaster
         if (blaster != null && blaster.hasIrEmitter) {
             val sent = blaster.sendPowerToggle(target.platform, target.manufacturer, target.name)
@@ -216,16 +234,15 @@ class TvConnectionManager(
             emitNotice(msg)
             return Result.failure(IllegalStateException(msg))
         }
-        val msg = "Телевизор выключен. На этом устройстве нет ИК-порта — включите ТВ с пульта"
+        val msg = "Телевизор выключен. Чтобы включать его из приложения, укажите MAC-адрес ТВ в Настройках (Wake-on-LAN) — включите ТВ с пульта"
         emitNotice(msg)
         return Result.failure(IllegalStateException(msg))
     }
 
-    private fun scheduleReconnectAfterWake(device: TvDevice) {
+    private fun scheduleReconnectAfterWake(device: TvDevice, delays: List<Long> = listOf(4500L, 5500L)) {
         wakeReconnectJob?.cancel()
         wakeReconnectJob = scope.launch {
             // LG/Samsung обычно поднимают Wi-Fi через 4–8 секунд после включения по ИК
-            val delays = listOf(4500L, 5500L)
             for (waitMs in delays) {
                 delay(waitMs)
                 if (userInitiatedDisconnect || _connectionState.value is ConnectionState.Connected) {
@@ -304,6 +321,7 @@ class TvConnectionManager(
             }
             is AdapterEvent.Connected -> {
                 lastNoticeText = null
+                macResolver?.let { r -> scope.launch { runCatching { r.ensure(event.device) } } }
                 lastNoticeAtMs = 0L
                 lastPowerOffAtMs = 0L
                 wakeReconnectJob?.cancel()
@@ -316,8 +334,10 @@ class TvConnectionManager(
                     lastPowerOffAtMs = 0L
                     reconnectJob?.cancel()
                     _connectionState.value = ConnectionState.Disconnected
-                    val hint = if (irBlaster?.hasIrEmitter == true) {
-                        "Телевизор выключен. Нажмите Питание снова, чтобы включить по ИК-порту"
+                    val canWake = irBlaster?.hasIrEmitter == true ||
+                        (lastAttemptedDevice?.let { macStore?.get(it.id) } != null)
+                    val hint = if (canWake) {
+                        "Телевизор выключен. Нажмите Питание снова, чтобы включить"
                     } else {
                         "Телевизор выключен"
                     }

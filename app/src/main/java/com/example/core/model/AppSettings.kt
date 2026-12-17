@@ -9,5 +9,7 @@ data class AppSettings(
     val soundEffectsEnabled: Boolean = false,
     val darkThemeEnabled: Boolean = true,
     /** Раз в сутки спрашивать у GitHub, не вышла ли новая версия. */
-    val autoCheckUpdates: Boolean = true
+    val autoCheckUpdates: Boolean = true,
+    /** Кнопки громкости телефона управляют громкостью ТВ, пока открыт пульт. */
+    val volumeKeysControlTv: Boolean = true
 )

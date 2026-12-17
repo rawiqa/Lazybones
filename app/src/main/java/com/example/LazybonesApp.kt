@@ -18,6 +18,9 @@ import com.example.storage.LazybonesDatabase
 import com.example.storage.SettingsDataStore
 import com.example.storage.TvRepository
 import com.example.update.UpdateManager
+import com.example.wake.MacResolver
+import com.example.wake.TvMacStore
+import com.example.wake.WakeOnLanSender
 import okhttp3.OkHttpClient
 import java.util.concurrent.TimeUnit
 
@@ -43,6 +46,8 @@ class LazybonesApp : Application() {
         private set
     lateinit var updateManager: UpdateManager
         private set
+    lateinit var macStore: TvMacStore
+        private set
 
     override fun onCreate() {
         super.onCreate()
@@ -63,6 +68,7 @@ class LazybonesApp : Application() {
         discoveryManager = DeviceDiscoveryManager(nsdClient, ssdpScanner, wifiMonitor)
 
         irBlasterController = IrBlasterController(this)
+        macStore = TvMacStore(this)
 
         val keyStore = AndroidTvKeyStore(this, secretCipher)
         val adapterFactory = TvAdapterFactory(this, httpClient, keyStore, pinStore)
@@ -71,7 +77,10 @@ class LazybonesApp : Application() {
             tvRepository = tvRepository,
             settingsDataStore = settingsDataStore,
             wifiMonitor = wifiMonitor,
-            irBlaster = irBlasterController
+            irBlaster = irBlasterController,
+            macStore = macStore,
+            wakeOnLan = WakeOnLanSender(),
+            macResolver = MacResolver(httpClient, macStore)
         )
 
         updateManager = UpdateManager(this, httpClient, BuildConfig.VERSION_NAME, BuildConfig.VERSION_CODE.toLong())

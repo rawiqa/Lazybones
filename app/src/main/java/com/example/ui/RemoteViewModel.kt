@@ -232,6 +232,42 @@ class RemoteViewModel(application: Application) : AndroidViewModel(application) 
     }
 
     /** Долгое касание тачпада = удержание OK (контекстное меню в плеерах и лаунчерах). */
+    private var lastRepeatAtMs = 0L
+
+    /** Повтор команды при удержании кнопки: без вибро и звука, не чаще раза в ~100 мс. */
+    fun sendRepeatCommand(command: RemoteCommand) {
+        val now = System.currentTimeMillis()
+        if (now - lastRepeatAtMs < 100L) return
+        lastRepeatAtMs = now
+        viewModelScope.launch { connectionManager.sendCommand(command) }
+    }
+
+    /** Долгое нажатие кнопки пульта (удержание OK и т. п.). */
+    fun longPressCommand(command: RemoteCommand) {
+        val s = settings.value
+        feedbackManager.performTap(s.hapticEnabled, s.soundEffectsEnabled, heavy = true)
+        viewModelScope.launch { connectionManager.longPress(command) }
+    }
+
+    /** Кнопка громкости телефона → громкость ТВ. [repeat] — системный автоповтор при удержании. */
+    fun onPhoneVolumeKey(up: Boolean, repeat: Boolean) {
+        val cmd = if (up) RemoteCommand.VOL_UP else RemoteCommand.VOL_DOWN
+        if (repeat) sendRepeatCommand(cmd) else {
+            lastRepeatAtMs = System.currentTimeMillis()
+            sendCommand(cmd, false)
+        }
+    }
+
+    fun savedMac(tv: TvDevice): String? = app.macStore.get(tv.id)
+
+    /** Сохраняет MAC телевизора для включения по Wi-Fi. Пустая строка — очистить. false — неверный формат. */
+    fun setSavedMac(tv: TvDevice, text: String): Boolean {
+        if (text.isBlank()) { app.macStore.remove(tv.id); return true }
+        val mac = com.example.wake.WakeOnLanLogic.normalizeMac(text) ?: return false
+        app.macStore.set(tv.id, mac)
+        return true
+    }
+
     fun onTouchpadLongPress() {
         val connected = connectionState.value as? ConnectionState.Connected
         val useHardwareCursor = _touchpadPointerMode.value == TouchpadPointerMode.HARDWARE_CURSOR &&

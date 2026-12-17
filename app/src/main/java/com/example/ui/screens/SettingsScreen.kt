@@ -62,6 +62,8 @@ fun SettingsScreen(
     savedTvs: List<TvDevice>,
     onUpdateSettings: ((AppSettings) -> AppSettings) -> Unit,
     onDeleteSavedTv: (String) -> Unit,
+    savedMac: (TvDevice) -> String?,
+    onSetMac: (TvDevice, String) -> Boolean,
     onResetSettings: () -> Unit,
     updateState: UpdateState,
     onCheckUpdates: () -> Unit,
@@ -113,6 +115,13 @@ fun SettingsScreen(
                         checked = settings.autoReconnect,
                         testTag = "settings_auto_reconnect",
                         onCheckedChange = { v -> onUpdateSettings { it.copy(autoReconnect = v) } }
+                    )
+                    SettingsSwitchRow(
+                        title = "Кнопки громкости телефона",
+                        subtitle = "Пока открыт пульт и ТВ подключён, качелька громкости на телефоне меняет громкость ТВ",
+                        checked = settings.volumeKeysControlTv,
+                        testTag = "settings_volume_keys",
+                        onCheckedChange = { v -> onUpdateSettings { it.copy(volumeKeysControlTv = v) } }
                     )
                     SettingsSwitchRow(
                         title = "Вибрация (тактильный отклик)",
@@ -177,6 +186,9 @@ fun SettingsScreen(
                 }
             } else {
                 items(savedTvs, key = { it.id }) { tv ->
+                    var macVersion by androidx.compose.runtime.remember { androidx.compose.runtime.mutableIntStateOf(0) }
+                    var showMacDialog by androidx.compose.runtime.remember { androidx.compose.runtime.mutableStateOf(false) }
+                    val mac = androidx.compose.runtime.key(macVersion) { savedMac(tv) }
                     Surface(
                         shape = RoundedCornerShape(16.dp),
                         color = MaterialTheme.colorScheme.surface,
@@ -194,11 +206,32 @@ fun SettingsScreen(
                                     style = MaterialTheme.typography.labelMedium,
                                     color = MaterialTheme.colorScheme.onSurfaceVariant
                                 )
+                                androidx.compose.material3.TextButton(
+                                    onClick = { showMacDialog = true },
+                                    contentPadding = PaddingValues(0.dp)
+                                ) {
+                                    Text(
+                                        if (mac != null) "Включение по Wi-Fi: $mac" else "Включение по Wi-Fi: указать MAC",
+                                        style = MaterialTheme.typography.labelMedium
+                                    )
+                                }
                             }
                             IconButton(onClick = { onDeleteSavedTv(tv.id) }) {
                                 Icon(Icons.Default.DeleteOutline, contentDescription = "Удалить")
                             }
                         }
+                    }
+                    if (showMacDialog) {
+                        MacDialog(
+                            tvName = tv.name,
+                            current = mac.orEmpty(),
+                            onDismiss = { showMacDialog = false },
+                            onSave = { text ->
+                                val ok = onSetMac(tv, text)
+                                if (ok) { macVersion++; showMacDialog = false }
+                                ok
+                            }
+                        )
                     }
                 }
             }
@@ -457,4 +490,44 @@ private fun SettingsSliderRow(
         }
         Slider(value = value, onValueChange = onChange, valueRange = range)
     }
+}
+
+@Composable
+private fun MacDialog(
+    tvName: String,
+    current: String,
+    onDismiss: () -> Unit,
+    onSave: (String) -> Boolean
+) {
+    var text by androidx.compose.runtime.remember { androidx.compose.runtime.mutableStateOf(current) }
+    var error by androidx.compose.runtime.remember { androidx.compose.runtime.mutableStateOf(false) }
+    androidx.compose.material3.AlertDialog(
+        onDismissRequest = onDismiss,
+        title = { Text("Включение «$tvName» по Wi-Fi") },
+        text = {
+            Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                Text(
+                    "Укажите MAC-адрес ТВ (в настройках ТВ: «Об устройстве» → «Состояние сети», строка MAC-адрес Wi-Fi). " +
+                        "Тогда кнопка «Питание» будет включать выключенный ТВ. В самом ТВ должно быть включено «Включение по Wi-Fi/сети». " +
+                        "У Samsung адрес часто находится сам.",
+                    style = MaterialTheme.typography.bodySmall
+                )
+                androidx.compose.material3.OutlinedTextField(
+                    value = text,
+                    onValueChange = { text = it; error = false },
+                    singleLine = true,
+                    isError = error,
+                    placeholder = { Text("AA:BB:CC:DD:EE:FF") },
+                    supportingText = { if (error) Text("Неверный формат MAC-адреса") },
+                    modifier = Modifier.fillMaxWidth().testTag("mac_input")
+                )
+            }
+        },
+        confirmButton = {
+            androidx.compose.material3.TextButton(onClick = { if (!onSave(text)) error = true }) { Text("Сохранить") }
+        },
+        dismissButton = {
+            androidx.compose.material3.TextButton(onClick = onDismiss) { Text("Отмена") }
+        }
+    )
 }

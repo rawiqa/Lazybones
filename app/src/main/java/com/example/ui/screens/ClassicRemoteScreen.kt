@@ -77,6 +77,8 @@ fun ClassicRemoteScreen(
     activeMode: ControlMode,
     onSelectMode: (ControlMode) -> Unit,
     onCommand: (RemoteCommand, Boolean) -> Unit,
+    onRepeat: (RemoteCommand) -> Unit,
+    onLongPressCommand: (RemoteCommand) -> Unit,
     onOpenDiscovery: () -> Unit,
     onOpenKeyboard: () -> Unit,
     onOpenVoice: () -> Unit,
@@ -186,7 +188,9 @@ fun ClassicRemoteScreen(
                 onDown = { onCommand(RemoteCommand.DOWN, false) },
                 onLeft = { onCommand(RemoteCommand.LEFT, false) },
                 onRight = { onCommand(RemoteCommand.RIGHT, false) },
-                onOk = { onCommand(RemoteCommand.OK, true) }
+                onOk = { onCommand(RemoteCommand.OK, true) },
+                onOkLongPress = { onLongPressCommand(RemoteCommand.OK) },
+                onRepeat = onRepeat
             )
 
             // Back / Home / Return / Numpad Toggle Row
@@ -276,6 +280,7 @@ fun ClassicRemoteScreen(
                     ) {
                         RemoteTactileButton(
                             onClick = { onCommand(RemoteCommand.VOL_UP, false) },
+                            onRepeat = { onRepeat(RemoteCommand.VOL_UP) },
                             testTag = "btn_vol_up",
                             shape = RoundedCornerShape(18.dp),
                             modifier = Modifier
@@ -287,6 +292,7 @@ fun ClassicRemoteScreen(
                         Text("VOL", style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
                         RemoteTactileButton(
                             onClick = { onCommand(RemoteCommand.VOL_DOWN, false) },
+                            onRepeat = { onRepeat(RemoteCommand.VOL_DOWN) },
                             testTag = "btn_vol_down",
                             shape = RoundedCornerShape(18.dp),
                             modifier = Modifier
@@ -346,6 +352,7 @@ fun ClassicRemoteScreen(
                     ) {
                         RemoteTactileButton(
                             onClick = { onCommand(RemoteCommand.CH_UP, false) },
+                            onRepeat = { onRepeat(RemoteCommand.CH_UP) },
                             testTag = "btn_ch_up",
                             shape = RoundedCornerShape(18.dp),
                             modifier = Modifier
@@ -357,6 +364,7 @@ fun ClassicRemoteScreen(
                         Text("CH", style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
                         RemoteTactileButton(
                             onClick = { onCommand(RemoteCommand.CH_DOWN, false) },
+                            onRepeat = { onRepeat(RemoteCommand.CH_DOWN) },
                             testTag = "btn_ch_down",
                             shape = RoundedCornerShape(18.dp),
                             modifier = Modifier
@@ -393,6 +401,7 @@ fun ClassicRemoteScreen(
                         ) { Icon(Icons.Default.SkipPrevious, contentDescription = "Предыдущий") }
                         RemoteTactileButton(
                             onClick = { onCommand(RemoteCommand.REWIND, false) },
+                            onRepeat = { onRepeat(RemoteCommand.REWIND) },
                             testTag = "btn_media_rew",
                             modifier = Modifier
                                 .weight(1f)
@@ -400,6 +409,7 @@ fun ClassicRemoteScreen(
                         ) { Icon(Icons.Default.FastRewind, contentDescription = "Перемотка назад") }
                         RemoteTactileButton(
                             onClick = { onCommand(RemoteCommand.FAST_FORWARD, false) },
+                            onRepeat = { onRepeat(RemoteCommand.FAST_FORWARD) },
                             testTag = "btn_media_ff",
                             modifier = Modifier
                                 .weight(1f)
@@ -454,7 +464,9 @@ private fun CircularDpadCluster(
     onDown: () -> Unit,
     onLeft: () -> Unit,
     onRight: () -> Unit,
-    onOk: () -> Unit
+    onOk: () -> Unit,
+    onOkLongPress: () -> Unit,
+    onRepeat: (RemoteCommand) -> Unit
 ) {
     Surface(
         shape = CircleShape,
@@ -477,6 +489,7 @@ private fun CircularDpadCluster(
         ) {
             RemoteTactileButton(
                 onClick = onUp,
+                onRepeat = { onRepeat(RemoteCommand.UP) },
                 testTag = "btn_dpad_up",
                 shape = CircleShape,
                 containerColor = MaterialTheme.colorScheme.surfaceVariant,
@@ -490,6 +503,7 @@ private fun CircularDpadCluster(
 
             RemoteTactileButton(
                 onClick = onDown,
+                onRepeat = { onRepeat(RemoteCommand.DOWN) },
                 testTag = "btn_dpad_down",
                 shape = CircleShape,
                 containerColor = MaterialTheme.colorScheme.surfaceVariant,
@@ -503,6 +517,7 @@ private fun CircularDpadCluster(
 
             RemoteTactileButton(
                 onClick = onLeft,
+                onRepeat = { onRepeat(RemoteCommand.LEFT) },
                 testTag = "btn_dpad_left",
                 shape = CircleShape,
                 containerColor = MaterialTheme.colorScheme.surfaceVariant,
@@ -516,6 +531,7 @@ private fun CircularDpadCluster(
 
             RemoteTactileButton(
                 onClick = onRight,
+                onRepeat = { onRepeat(RemoteCommand.RIGHT) },
                 testTag = "btn_dpad_right",
                 shape = CircleShape,
                 containerColor = MaterialTheme.colorScheme.surfaceVariant,
@@ -529,6 +545,7 @@ private fun CircularDpadCluster(
 
             RemoteTactileButton(
                 onClick = onOk,
+                onLongPress = onOkLongPress,
                 testTag = "btn_dpad_ok",
                 shape = CircleShape,
                 containerColor = MaterialTheme.colorScheme.primaryContainer,

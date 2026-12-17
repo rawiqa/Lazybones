@@ -25,6 +25,7 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.viewmodel.compose.viewModel
 import androidx.navigation.compose.NavHost
 import androidx.navigation.compose.composable
+import androidx.navigation.compose.currentBackStackEntryAsState
 import androidx.navigation.compose.rememberNavController
 import com.example.core.model.ConnectionState
 import com.example.core.model.ControlMode
@@ -59,6 +60,26 @@ class MainActivity : ComponentActivity() {
     }
 
     private var openRemoteSignal by mutableIntStateOf(0)
+
+    /** Задаётся из Compose, пока кнопки громкости должны управлять ТВ (экран пульта, ТВ подключён). */
+    @Volatile var volumeKeyHandler: ((up: Boolean, repeat: Boolean) -> Unit)? = null
+
+    private fun isVolumeKey(code: Int) =
+        code == android.view.KeyEvent.KEYCODE_VOLUME_UP || code == android.view.KeyEvent.KEYCODE_VOLUME_DOWN
+
+    override fun onKeyDown(keyCode: Int, event: android.view.KeyEvent): Boolean {
+        val handler = volumeKeyHandler
+        if (handler != null && isVolumeKey(keyCode)) {
+            handler(keyCode == android.view.KeyEvent.KEYCODE_VOLUME_UP, event.repeatCount > 0)
+            return true
+        }
+        return super.onKeyDown(keyCode, event)
+    }
+
+    override fun onKeyUp(keyCode: Int, event: android.view.KeyEvent): Boolean {
+        if (volumeKeyHandler != null && isVolumeKey(keyCode)) return true
+        return super.onKeyUp(keyCode, event)
+    }
 
     override fun onNewIntent(intent: Intent) {
         super.onNewIntent(intent)
@@ -114,6 +135,18 @@ fun LazybonesRoot(openRemoteSignal: Int = 0, viewModel: RemoteViewModel = viewMo
     val voiceState by viewModel.voiceState.collectAsStateWithLifecycle()
 
     val navController = rememberNavController()
+    val backStackEntry by navController.currentBackStackEntryAsState()
+    val activity = androidx.compose.ui.platform.LocalContext.current as? MainActivity
+    val onControlScreen = backStackEntry?.destination?.route == NavRoutes.ROUTE_CONTROL
+    val volumeKeysActive = settings.volumeKeysControlTv && onControlScreen &&
+        connectionState is ConnectionState.Connected
+    androidx.compose.runtime.SideEffect {
+        activity?.volumeKeyHandler =
+            if (volumeKeysActive) { up, repeat -> viewModel.onPhoneVolumeKey(up, repeat) } else null
+    }
+    androidx.compose.runtime.DisposableEffect(Unit) {
+        onDispose { activity?.volumeKeyHandler = null }
+    }
     val snackbarHostState = remember { SnackbarHostState() }
 
     LaunchedEffect(Unit) {
@@ -213,6 +246,8 @@ fun LazybonesRoot(openRemoteSignal: Int = 0, viewModel: RemoteViewModel = viewMo
                             activeMode = activeMode,
                             onSelectMode = { viewModel.selectMode(it) },
                             onCommand = { cmd, heavy -> viewModel.sendCommand(cmd, heavy) },
+                            onRepeat = { viewModel.sendRepeatCommand(it) },
+                            onLongPressCommand = { viewModel.longPressCommand(it) },
                             onOpenDiscovery = { navController.navigate(NavRoutes.ROUTE_DISCOVERY) },
                             onOpenKeyboard = { viewModel.openTextInputSheet() },
                             onOpenVoice = { viewModel.openVoiceDialog() },
@@ -244,6 +279,8 @@ fun LazybonesRoot(openRemoteSignal: Int = 0, viewModel: RemoteViewModel = viewMo
                         savedTvs = savedTvs,
                         onUpdateSettings = { viewModel.updateSettings(it) },
                         onDeleteSavedTv = { viewModel.removeSavedTv(it) },
+                        savedMac = { viewModel.savedMac(it) },
+                        onSetMac = { tv, text -> viewModel.setSavedMac(tv, text) },
                         onResetSettings = { viewModel.resetAllSettings() },
                         updateState = updateState,
                         onCheckUpdates = { viewModel.checkForUpdates() },
