@@ -294,7 +294,7 @@ fun LazybonesRoot(openRemoteSignal: Int = 0, viewModel: RemoteViewModel = viewMo
             // Запуск из виджета: сразу открываем классический пульт (после того как NavHost собран)
             LaunchedEffect(openRemoteSignal) {
                 if (openRemoteSignal > 0) {
-                    viewModel.selectMode(ControlMode.CLASSIC_REMOTE)
+                    viewModel.selectDefaultMode()
                     if (connectionState is ConnectionState.Disconnected || connectionState is ConnectionState.Error) {
                         viewModel.retryConnection()
                     }

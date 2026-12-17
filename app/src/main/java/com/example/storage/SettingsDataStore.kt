@@ -8,6 +8,7 @@ import androidx.datastore.preferences.core.edit
 import androidx.datastore.preferences.core.floatPreferencesKey
 import androidx.datastore.preferences.preferencesDataStore
 import com.example.core.model.AppSettings
+import com.example.core.model.ControlMode
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.map
 
@@ -26,6 +27,7 @@ class SettingsDataStore(private val context: Context) {
         val DARK_THEME_ENABLED = booleanPreferencesKey("dark_theme_enabled")
         val AUTO_CHECK_UPDATES = booleanPreferencesKey("auto_check_updates")
         val VOLUME_KEYS = booleanPreferencesKey("volume_keys_control_tv")
+        val DEFAULT_MODE = androidx.datastore.preferences.core.stringPreferencesKey("default_control_mode")
     }
 
     val settings: Flow<AppSettings> = context.settingsDataStore.data.map { prefs ->
@@ -37,7 +39,9 @@ class SettingsDataStore(private val context: Context) {
             soundEffectsEnabled = prefs[Keys.SOUND_EFFECTS_ENABLED] ?: false,
             darkThemeEnabled = prefs[Keys.DARK_THEME_ENABLED] ?: true,
             autoCheckUpdates = prefs[Keys.AUTO_CHECK_UPDATES] ?: true,
-            volumeKeysControlTv = prefs[Keys.VOLUME_KEYS] ?: true
+            volumeKeysControlTv = prefs[Keys.VOLUME_KEYS] ?: true,
+            defaultControlMode = ControlMode.entries.firstOrNull { it.name == prefs[Keys.DEFAULT_MODE] }
+                ?: ControlMode.CLASSIC_REMOTE
         )
     }
 
@@ -51,7 +55,9 @@ class SettingsDataStore(private val context: Context) {
                 soundEffectsEnabled = prefs[Keys.SOUND_EFFECTS_ENABLED] ?: false,
                 darkThemeEnabled = prefs[Keys.DARK_THEME_ENABLED] ?: true,
             autoCheckUpdates = prefs[Keys.AUTO_CHECK_UPDATES] ?: true,
-            volumeKeysControlTv = prefs[Keys.VOLUME_KEYS] ?: true
+            volumeKeysControlTv = prefs[Keys.VOLUME_KEYS] ?: true,
+            defaultControlMode = ControlMode.entries.firstOrNull { it.name == prefs[Keys.DEFAULT_MODE] }
+                ?: ControlMode.CLASSIC_REMOTE
             )
             val next = transform(current)
             prefs[Keys.AUTO_RECONNECT] = next.autoReconnect
@@ -62,6 +68,7 @@ class SettingsDataStore(private val context: Context) {
             prefs[Keys.DARK_THEME_ENABLED] = next.darkThemeEnabled
             prefs[Keys.AUTO_CHECK_UPDATES] = next.autoCheckUpdates
             prefs[Keys.VOLUME_KEYS] = next.volumeKeysControlTv
+            prefs[Keys.DEFAULT_MODE] = next.defaultControlMode.name
         }
     }
 

@@ -100,6 +100,7 @@ class RemoteViewModel(application: Application) : AndroidViewModel(application) 
     private val touchpadEngine = TouchpadEngine()
 
     init {
+        selectDefaultMode()
         viewModelScope.launch {
             val auto = settingsStore.settings.first().autoCheckUpdates
             if (auto) updateManager.check(auto = true)
@@ -123,6 +124,11 @@ class RemoteViewModel(application: Application) : AndroidViewModel(application) 
 
     fun selectMode(mode: ControlMode) {
         _activeMode.value = mode
+    }
+
+    /** Открывает режим, выбранный человеком по умолчанию (виджет, запуск приложения). */
+    fun selectDefaultMode() {
+        viewModelScope.launch { _activeMode.value = settingsStore.settings.first().defaultControlMode }
     }
 
     fun startDiscovery() {

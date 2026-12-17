@@ -48,6 +48,7 @@ import androidx.compose.ui.unit.dp
 import androidx.core.content.ContextCompat
 import com.example.BuildConfig
 import com.example.core.model.AppSettings
+import com.example.core.model.ControlMode
 import com.example.core.model.TvDevice
 import com.example.update.ReleaseInfo
 import com.example.update.UpdateState
@@ -146,6 +147,31 @@ fun SettingsScreen(
                         testTag = "settings_dark_theme",
                         onCheckedChange = { v -> onUpdateSettings { it.copy(darkThemeEnabled = v) } }
                     )
+                }
+            }
+
+            // Default control mode
+            item {
+                SettingsSectionCard(title = "РЕЖИМ ПУЛЬТА ПО УМОЛЧАНИЮ") {
+                    Text(
+                        "Какой пульт открывать сразу: при нажатии на виджет и при запуске приложения.",
+                        style = MaterialTheme.typography.bodyMedium,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                    )
+                    Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                        androidx.compose.material3.FilterChip(
+                            selected = settings.defaultControlMode == ControlMode.CLASSIC_REMOTE,
+                            onClick = { onUpdateSettings { it.copy(defaultControlMode = ControlMode.CLASSIC_REMOTE) } },
+                            label = { Text("Классический пульт") },
+                            modifier = Modifier.testTag("settings_default_classic")
+                        )
+                        androidx.compose.material3.FilterChip(
+                            selected = settings.defaultControlMode == ControlMode.TOUCHPAD,
+                            onClick = { onUpdateSettings { it.copy(defaultControlMode = ControlMode.TOUCHPAD) } },
+                            label = { Text("Тачпад") },
+                            modifier = Modifier.testTag("settings_default_touchpad")
+                        )
+                    }
                 }
             }
 
@@ -511,7 +537,7 @@ private fun MacDialog(
                 Text(
                     "Укажите MAC-адрес ТВ (в настройках ТВ: «Об устройстве» → «Состояние сети», строка MAC-адрес Wi-Fi). " +
                         "Тогда кнопка «Питание» будет включать выключенный ТВ. В самом ТВ должно быть включено «Включение по Wi-Fi/сети». " +
-                        "У Samsung адрес часто находится сам.",
+                        "У Samsung адрес часто находится сам. На Android TV в настройках Wi-Fi ТВ выберите «Использовать MAC-адрес устройства» (по умолчанию стоит случайный) и впишите именно этот адрес, иначе включение может не сработать.",
                     style = MaterialTheme.typography.bodySmall
                 )
                 androidx.compose.material3.OutlinedTextField(
