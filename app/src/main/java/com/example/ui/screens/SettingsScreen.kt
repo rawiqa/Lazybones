@@ -38,6 +38,8 @@ import androidx.compose.material3.Surface
 import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
@@ -188,7 +190,7 @@ fun SettingsScreen(
                 items(savedTvs, key = { it.id }) { tv ->
                     var macVersion by androidx.compose.runtime.remember { androidx.compose.runtime.mutableIntStateOf(0) }
                     var showMacDialog by androidx.compose.runtime.remember { androidx.compose.runtime.mutableStateOf(false) }
-                    val mac = androidx.compose.runtime.key(macVersion) { savedMac(tv) }
+                    val mac = androidx.compose.runtime.remember(macVersion) { savedMac(tv) }
                     Surface(
                         shape = RoundedCornerShape(16.dp),
                         color = MaterialTheme.colorScheme.surface,
