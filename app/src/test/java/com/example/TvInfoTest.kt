@@ -7,7 +7,12 @@ import com.example.info.TvInfoLogic
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNull
 import org.junit.Test
+import org.junit.runner.RunWith
+import org.robolectric.RobolectricTestRunner
+import org.robolectric.annotation.Config
 
+@RunWith(RobolectricTestRunner::class)
+@Config(sdk = [36])
 class TvInfoTest {
     private fun dev(maker: String, model: String, name: String = "TV") = TvDevice(
         id = "1", name = name, manufacturer = maker, modelName = model, ipAddress = "192.168.0.5",
