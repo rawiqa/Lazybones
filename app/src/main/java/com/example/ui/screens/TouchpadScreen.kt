@@ -18,6 +18,7 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.widthIn
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
@@ -26,6 +27,7 @@ import androidx.compose.material.icons.automirrored.filled.VolumeUp
 import androidx.compose.material.icons.filled.Home
 import androidx.compose.material.icons.filled.Keyboard
 import androidx.compose.material.icons.filled.Menu
+import androidx.compose.material.icons.filled.PowerSettingsNew
 import androidx.compose.material.icons.filled.TouchApp
 import androidx.compose.material.icons.filled.VolumeDown
 import androidx.compose.material3.FilterChip
@@ -56,6 +58,7 @@ import com.example.core.model.TouchpadPointerMode
 import com.example.ui.components.ConnectionStatusBadge
 import com.example.ui.components.ModeSwitcherBar
 import com.example.ui.components.RemoteTactileButton
+import com.example.ui.theme.CoralRed
 import com.example.ui.theme.WarmAmber
 
 @Composable
@@ -113,6 +116,17 @@ fun TouchpadScreen(
                     onClick = onOpenDiscovery,
                     modifier = Modifier.weight(1f)
                 )
+                RemoteTactileButton(
+                    onClick = { onCommand(RemoteCommand.POWER) },
+                    testTag = "touchpad_btn_power",
+                    shape = CircleShape,
+                    accentGlow = CoralRed,
+                    borderColor = CoralRed.copy(alpha = 0.55f),
+                    contentColor = CoralRed,
+                    modifier = Modifier.size(44.dp)
+                ) {
+                    Icon(Icons.Default.PowerSettingsNew, contentDescription = "Питание")
+                }
                 IconButton(onClick = onOpenKeyboard) {
                     Icon(Icons.Default.Keyboard, contentDescription = "Клавиатура", tint = MaterialTheme.colorScheme.primary)
                 }
