@@ -5,7 +5,9 @@ import com.example.core.model.TvCapabilities
 import com.example.core.model.TvDevice
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.withTimeoutOrNull
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableSharedFlow
 import kotlinx.coroutines.flow.asSharedFlow
@@ -21,6 +23,7 @@ import org.json.JSONArray
 import org.json.JSONObject
 import java.security.SecureRandom
 import java.security.cert.X509Certificate
+import java.util.concurrent.ConcurrentHashMap
 import java.util.concurrent.TimeUnit
 import java.util.concurrent.atomic.AtomicInteger
 import javax.net.ssl.SSLContext
@@ -66,6 +69,9 @@ class LgWebOsAdapter(
     private var isRegistered = false
     private var manualDisconnect = false
     @Volatile private var socketGen = 0
+    @Volatile private var keyboardFocused: Boolean? = null
+    private var keyboardSubId: String? = null
+    private val pendingCalls = ConcurrentHashMap<String, CompletableDeferred<JSONObject>>()
 
     override suspend fun connect(device: TvDevice) {
         disconnect()
@@ -173,6 +179,13 @@ class LgWebOsAdapter(
         val id = json.optString("id")
         val payload = json.optJSONObject("payload")
 
+        if ((type == "response" || type == "error") && id.isNotEmpty()) {
+            pendingCalls.remove(id)?.complete(json)
+        }
+        if (type == "response" && id == keyboardSubId) {
+            LgImeLogic.keyboardFocus(json)?.let { keyboardFocused = it }
+        }
+
         when (type) {
             "response" -> {
                 if (payload?.optString("pairingType") == "PROMPT") {
@@ -205,8 +218,11 @@ class LgWebOsAdapter(
                     _events.emit(AdapterEvent.Connected(updated, capabilities))
                 }
                 requestPointerSocket(webSocket)
+                subscribeKeyboard(webSocket)
             }
             "error" -> {
+                // Ошибки вызовов ввода текста обрабатывает сам вызов (понятное сообщение пользователю).
+                if (id.startsWith("ime_") || id == keyboardSubId) return
                 val errorText = json.optString("error", "Ошибка протокола LG webOS")
                 scope.launch {
                     _events.emit(AdapterEvent.InfoNotice(errorText))
@@ -325,24 +341,52 @@ class LgWebOsAdapter(
         else Result.failure(IllegalStateException("Ошибка прокрутки LG"))
     }
 
-    override suspend fun sendText(text: String): Result<Unit> {
+    /** Подписка на состояние экранной клавиатуры ТВ: без неё часть webOS не принимает insertText. */
+    private fun subscribeKeyboard(webSocket: WebSocket) {
+        val subId = "kbd_${msgSeq.getAndIncrement()}"
+        keyboardSubId = subId
+        keyboardFocused = null
+        val msg = JSONObject().apply {
+            put("type", "subscribe")
+            put("id", subId)
+            put("uri", "ssap://com.webos.service.ime/registerRemoteKeyboard")
+        }
+        webSocket.send(msg.toString())
+    }
+
+    /** Вызов ввода текста с ожиданием ответа ТВ. Нет ответа за 2,5 с — считаем отправленным. */
+    private suspend fun imeCall(name: String, payload: JSONObject? = null): Result<Unit> {
         val ws = ssapSocket ?: return Result.failure(IllegalStateException("Нет подключения к LG TV"))
-        val payload = JSONObject().apply {
+        val id = "ime_${msgSeq.getAndIncrement()}"
+        val deferred = CompletableDeferred<JSONObject>()
+        pendingCalls[id] = deferred
+        val msg = JSONObject().apply {
+            put("type", "request")
+            put("id", id)
+            put("uri", "ssap://com.webos.service.ime/$name")
+            if (payload != null) put("payload", payload)
+        }
+        if (!ws.send(msg.toString())) {
+            pendingCalls.remove(id)
+            return Result.failure(IllegalStateException("Не удалось отправить команду на LG TV"))
+        }
+        val reply = withTimeoutOrNull(2500) { deferred.await() }
+        pendingCalls.remove(id)
+        if (reply == null) return Result.success(Unit)
+        val error = LgImeLogic.errorMessage(reply, keyboardFocused)
+        return if (error == null) Result.success(Unit) else Result.failure(IllegalStateException(error))
+    }
+
+    override suspend fun sendText(text: String): Result<Unit> =
+        imeCall("insertText", JSONObject().apply {
             put("text", text)
             put("replace", 0)
-        }
-        return sendSsapRequest(ws, "ssap://com.webos.service.ime/insertText", payload)
-    }
+        })
 
-    override suspend fun sendBackspace(): Result<Unit> {
-        val ws = ssapSocket ?: return Result.failure(IllegalStateException("Нет подключения к LG TV"))
-        return sendSsapRequest(ws, "ssap://com.webos.service.ime/deleteCharacters", JSONObject().put("count", 1))
-    }
+    override suspend fun sendBackspace(): Result<Unit> =
+        imeCall("deleteCharacters", JSONObject().put("count", 1))
 
-    override suspend fun sendEnter(): Result<Unit> {
-        val ws = ssapSocket ?: return Result.failure(IllegalStateException("Нет подключения к LG TV"))
-        return sendSsapRequest(ws, "ssap://com.webos.service.ime/sendEnterKey")
-    }
+    override suspend fun sendEnter(): Result<Unit> = imeCall("sendEnterKey")
 
     override suspend fun disconnect() {
         manualDisconnect = true
