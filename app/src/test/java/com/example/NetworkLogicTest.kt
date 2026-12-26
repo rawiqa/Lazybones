@@ -150,4 +150,13 @@ class NetworkLogicTest {
         assertNull(NetworkLogic.tvFromPorts("192.168.0.9", setOf(3000), strict = true))
         assertEquals(TvPlatform.ANDROID_TV, NetworkLogic.tvFromPorts("192.168.0.91", setOf(6466, 6467), strict = true)?.platform)
     }
+
+    @Test
+    fun androidBoxWithoutRemoteService_isRecognised() {
+        assertTrue(NetworkLogic.looksLikeAndroidWithoutRemote(setOf(5555)))
+        assertTrue(NetworkLogic.looksLikeAndroidWithoutRemote(setOf(8009, 8008)))
+        assertFalse(NetworkLogic.looksLikeAndroidWithoutRemote(emptySet()))
+        assertFalse(NetworkLogic.looksLikeAndroidWithoutRemote(setOf(5555, 6466)))
+        assertFalse(NetworkLogic.looksLikeAndroidWithoutRemote(setOf(8009, 8002)))
+    }
 }

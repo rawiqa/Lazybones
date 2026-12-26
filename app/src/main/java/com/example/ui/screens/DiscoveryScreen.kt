@@ -36,6 +36,9 @@ import androidx.compose.material.icons.filled.Refresh
 import androidx.compose.material.icons.filled.Tv
 import androidx.compose.material.icons.filled.Wifi
 import androidx.compose.material3.AlertDialog
+import com.example.discovery.NoRemoteServiceException
+import androidx.compose.foundation.verticalScroll
+import androidx.compose.foundation.rememberScrollState
 import androidx.compose.material3.Button
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
@@ -77,7 +80,9 @@ fun DiscoveryScreen(
     onConnectDevice: (TvDevice) -> Unit,
     onConnectManualIp: (String, TvPlatform?) -> Unit,
     onBack: () -> Unit,
-    modifier: Modifier = Modifier
+    modifier: Modifier = Modifier,
+    noRemoteService: NoRemoteServiceException? = null,
+    onDismissNoRemoteService: () -> Unit = {}
 ) {
     BackHandler(onBack = onBack)
 
@@ -217,6 +222,10 @@ fun DiscoveryScreen(
                 }
             }
         }
+    }
+
+    if (noRemoteService != null) {
+        NoRemoteServiceDialog(noRemoteService, onDismissNoRemoteService)
     }
 
     if (showManualDialog) {
@@ -448,4 +457,43 @@ private fun DiagnosticsCard(log: List<String>) {
             }
         }
     }
+}
+
+@Composable
+private fun NoRemoteServiceDialog(info: NoRemoteServiceException, onDismiss: () -> Unit) {
+    AlertDialog(
+        onDismissRequest = onDismiss,
+        containerColor = MaterialTheme.colorScheme.surface,
+        modifier = Modifier.testTag("no_remote_service_dialog"),
+        title = { Text("Пульт не подойдёт", style = MaterialTheme.typography.headlineSmall) },
+        text = {
+            Column(
+                modifier = Modifier.verticalScroll(rememberScrollState()),
+                verticalArrangement = Arrangement.spacedBy(10.dp)
+            ) {
+                Text(
+                    "На устройстве ${info.ip} нет службы пульта Android TV. Lazybones с ним не подключится, не стоит мучиться.",
+                    style = MaterialTheme.typography.bodyLarge
+                )
+                Text(
+                    "Так бывает у приставок и ТВ на «голом» Android без сертификации Google. " +
+                        "Lazybones работает с телевизорами и приставками на настоящем Android TV / Google TV, " +
+                        "а также с Samsung (Tizen) и LG (webOS).",
+                    style = MaterialTheme.typography.bodyMedium,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                )
+                Text(
+                    "Проверка: если штатный пульт Google (приложение Google TV → «Пульт») тоже не находит это устройство, службы на нём нет.",
+                    style = MaterialTheme.typography.bodyMedium,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                )
+                Text(
+                    "Открытые порты: ${info.openPorts.sorted().joinToString(", ")}",
+                    style = MaterialTheme.typography.labelSmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                )
+            }
+        },
+        confirmButton = { TextButton(onClick = onDismiss) { Text("Понятно") } }
+    )
 }

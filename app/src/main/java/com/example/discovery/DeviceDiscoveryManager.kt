@@ -160,6 +160,10 @@ class DeviceDiscoveryManager(
             NetworkLogic.platformForPorts(open) != null
         }
         if (!matches) {
+            if ((chosen == null || chosen == TvPlatform.ANDROID_TV) && NetworkLogic.looksLikeAndroidWithoutRemote(open)) {
+                log("Ручной IP $cleanIp: Android-устройство без службы пульта (порты ${open.sorted()})")
+                return Result.failure(NoRemoteServiceException(cleanIp, open))
+            }
             return Result.failure(
                 IllegalStateException(
                     NetworkLogic.manualProbeFailure(cleanIp, chosen, open, networkProbe.localIpv4())

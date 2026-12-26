@@ -221,6 +221,7 @@ fun LazybonesRoot(openRemoteSignal: Int = 0, viewModel: RemoteViewModel = viewMo
                 }
 
                 composable(NavRoutes.ROUTE_DISCOVERY) {
+                    val noRemoteService by viewModel.noRemoteService.collectAsStateWithLifecycle()
                     DiscoveryScreen(
                         discoveredDevices = discoveredDevices,
                         isScanning = isScanning,
@@ -234,6 +235,8 @@ fun LazybonesRoot(openRemoteSignal: Int = 0, viewModel: RemoteViewModel = viewMo
                         onConnectManualIp = { ip, platform ->
                             viewModel.connectByManualIp(ip, platform)
                         },
+                        noRemoteService = noRemoteService,
+                        onDismissNoRemoteService = { viewModel.dismissNoRemoteService() },
                         onBack = {
                             viewModel.stopDiscovery()
                             navController.popBackStack()

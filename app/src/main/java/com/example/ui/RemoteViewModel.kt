@@ -12,6 +12,7 @@ import com.example.core.model.TouchpadPointerMode
 import com.example.core.touchpad.TouchpadEngine
 import com.example.core.model.TvDevice
 import com.example.core.model.TvPlatform
+import com.example.discovery.NoRemoteServiceException
 import com.example.info.TvInfoMonitor
 import com.example.info.TvInfoState
 import com.example.sensors.VoiceRecognitionState
@@ -159,6 +160,14 @@ class RemoteViewModel(application: Application) : AndroidViewModel(application) 
         connectionManager.connect(device)
     }
 
+    private val _noRemoteService = MutableStateFlow<NoRemoteServiceException?>(null)
+    /** Не null — показываем окно «на устройстве нет службы пульта Android TV». */
+    val noRemoteService: StateFlow<NoRemoteServiceException?> = _noRemoteService.asStateFlow()
+
+    fun dismissNoRemoteService() {
+        _noRemoteService.value = null
+    }
+
     fun connectByManualIp(ip: String, platform: TvPlatform?) {
         viewModelScope.launch {
             discoveryManager.probeManualIp(ip, platform)
@@ -166,7 +175,11 @@ class RemoteViewModel(application: Application) : AndroidViewModel(application) 
                     connectionManager.connect(device)
                 }
                 .onFailure { err ->
-                    _uiMessages.emit(err.message ?: "Не удалось подключиться к $ip")
+                    if (err is NoRemoteServiceException) {
+                        _noRemoteService.value = err
+                    } else {
+                        _uiMessages.emit(err.message ?: "Не удалось подключиться к $ip")
+                    }
                 }
         }
     }

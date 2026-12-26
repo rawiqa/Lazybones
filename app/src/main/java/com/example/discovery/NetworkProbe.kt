@@ -142,6 +142,14 @@ object NetworkLogic {
         "$ip: это IP-адрес самого телефона, а не телевизора. Адрес ТВ смотрите на самом ТВ: " +
             "Настройки → Сеть и интернет → ваша сеть, или в списке устройств в роутере."
 
+    /**
+     * Устройство отвечает как Android-приставка (ADB или Google Cast), но порта пульта 6466/6467 нет:
+     * служба «Android TV Remote» отсутствует, и пульт к нему не подключится.
+     */
+    fun looksLikeAndroidWithoutRemote(open: Set<Int>): Boolean =
+        open.none { it in TvPorts.CONTROL } &&
+            (TvPorts.ADB in open || TvPorts.CAST.any { it in open })
+
     /** Понятное объяснение, почему не вышло подключиться по IP. */
     fun manualProbeFailure(
         ip: String,
@@ -182,6 +190,10 @@ object NetworkLogic {
         return lines.joinToString("\n")
     }
 }
+
+/** На устройстве нет службы пульта Android TV — подключение невозможно (показываем отдельное окно). */
+class NoRemoteServiceException(val ip: String, val openPorts: Set<Int>) :
+    IllegalStateException("На устройстве $ip нет службы пульта Android TV. Lazybones с ним не подключится.")
 
 class NetworkProbe {
 
